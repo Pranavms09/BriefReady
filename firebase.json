@@ -1,10 +1,10 @@
 {
   "auth": {
     "providers": {
-      "anonymous": true,
+      "anonymous": false,
       "emailPassword": true,
       "googleSignIn": {
-        "oAuthBrandDisplayName": " ",
+        "oAuthBrandDisplayName": "BriefReady",
         "supportEmail": "support@briefready-eb6a5.firebaseapp.com"
       }
     }

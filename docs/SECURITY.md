@@ -17,6 +17,7 @@ Client requests may contain names, contacts or business secrets.
 | Guessing review links | Random 128-bit IDs, and every query also checks `user_id` |
 | Seeing another user's data | Firebase ID token verified on every `/api/*` call (RS256, Google keys, issuer and audience = project id); reviews scoped to `uid`; other users get 404 |
 | Forged or expired tokens | `jose.jwtVerify` checks signature, `exp`, `iss`, `aud`, `auth_time`; missing project id rejects all |
+| Anonymous accounts dodging the rate limit | Tokens with `sign_in_provider: anonymous` are rejected (401); anonymous sign-in off in `firebase.json` |
 | Open redirect after sign-in | `next` accepted only if it starts with `/` and not `//` |
 | Spam and API cost | Rate limit binding (10 per minute per user), 5000 character limit, spending cap at provider |
 | Huge bodies | Hono `bodyLimit` at 32 KB, returns 413 |

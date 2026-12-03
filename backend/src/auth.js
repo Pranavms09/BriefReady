@@ -20,5 +20,9 @@ export async function verifyIdToken(token, projectId) {
   if (typeof payload.auth_time !== 'number' || payload.auth_time > now + 60) {
     throw new Error('Invalid auth_time');
   }
+  // Anonymous users could mint unlimited uids and dodge the per-user rate limit.
+  if (payload.firebase?.sign_in_provider === 'anonymous') {
+    throw new Error('Anonymous sign-in not allowed');
+  }
   return payload.sub;
 }
