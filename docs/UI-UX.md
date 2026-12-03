@@ -1,9 +1,18 @@
 # BriefReady: UI and UX
 
 ## 1. Principles
-One page, plain words, and the status of every fact visible at a glance.
+Plain words, and the status of every fact visible at a glance.
 
 ## 2. Screens
+Designs: Stitch project `2365053310651749076` ("BriefReady"), design system "BriefReady Dossier".
+
+| Screen | Purpose |
+|---|---|
+| Landing (6 sections) | Hero, Problem, How it works, Proof Check, Client questions, Final CTA + footer |
+| Sign in / Create account | Firebase Auth: Google or email and password |
+| Dashboard "Your reviews" | User's reviews, label counts, days until deletion |
+| New analysis | Input (below) |
+| Review: Points, Questions, Brief | Tabs (below); mobile Points variant |
 
 ### Input
 ```
@@ -40,8 +49,12 @@ Editable text area plus checklist. Buttons: Save, Copy.
 | Missing | – | #991B1B | #FEE2E2 |
 | Needs review | ! | #6B21A8 | #F3E8FF |
 
-## 7. Style
-System font, 16px base, background #F8FAFC, text #0F172A, button #1D4ED8, 8px spacing steps.
+## 7. Style ("Dossier")
+- Paper `#FAF8F3`, surface `#FFFFFF`, hairline `#E6E1D6`, ink `#14161A`, muted `#5B5750`
+- Primary `#1D4ED8` (actions, focus ring); highlighter `#FDE68A` only for quoted words
+- Newsreader (headings), Hanken Grotesk (body, 16px minimum), JetBrains Mono (labels, quotes, counters)
+- 8px radius, pill primary buttons, 8px spacing steps, hairlines instead of heavy shadows
+- Signature: narrow margin rail with mono notes; warm editorial photos on landing and sign-in only
 
 ## 8. States
 | State | Message |
