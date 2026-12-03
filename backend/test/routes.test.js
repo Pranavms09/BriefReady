@@ -1,0 +1,213 @@
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getPlatformProxy } from 'wrangler';
+
+// The token is the uid in tests; "bad" is rejected.
+vi.mock('../src/auth.js', () => ({
+  verifyIdToken: async (token) => {
+    if (token === 'bad') throw new Error('invalid');
+    return token;
+  },
+}));
+vi.mock('../src/ai.js', async (importOriginal) => ({ ...(await importOriginal()), generate: vi.fn() }));
+
+const { app } = await import('../src/index.js');
+const { generate } = await import('../src/ai.js');
+
+const REQUEST = 'Hi! Can you build us a modern website quickly? We need a home page, about us and a contact page. '
+  + 'Budget is around £2k. One page is enough to start but we need a blog too.';
+
+const AI_REPLY = {
+  points: [
+    { category: 'deliverable', field: 'Pages/screens', value: 'Home, About, Contact', label: 'Confirmed', quote: 'a home page, about us and a contact page' },
+    { category: 'constraint', field: 'Design preference', value: 'modern', label: 'Unclear', quote: 'modern' },
+    { category: 'date', field: 'Deadline', value: 'quickly', label: 'Unclear', quote: 'quickly' },
+    { category: 'constraint', field: 'Budget', value: '£2,000', label: 'Confirmed', quote: 'Budget is £2,000' },
+    { category: 'responsibility', field: 'Content provider', value: '', label: 'Missing', quote: null },
+  ],
+  questions: [
+    { point: 2, text: 'What does modern mean to you?', priority: 2 },
+    { point: 3, text: 'What date do you need the site live?', priority: 1 },
+    { point: null, text: 'Is a blog part of this project?', priority: 3 },
+  ],
+  conflicts: [
+    { quote_a: 'One page is enough', quote_b: 'we need a blog too', question: 'Is a blog part of this project?' },
+    { quote_a: 'invented', quote_b: 'we need a blog too', question: 'Dropped' },
+  ],
+};
+
+let proxy;
+let env;
+const hits = new Map();
+
+beforeAll(async () => {
+  proxy = await getPlatformProxy({ configPath: 'wrangler.jsonc', persist: false });
+  const schema = readFileSync('backend/schema.sql', 'utf8');
+  for (const sql of schema.split(';').map((s) => s.trim()).filter(Boolean)) {
+    await proxy.env.DB.prepare(sql).run();
+  }
+  env = {
+    ...proxy.env,
+    GEMINI_API_KEY: 'test',
+    // Fake limiter: 10 per key, reset per test.
+    ANALYSE_LIMITER: {
+      limit: async ({ key }) => {
+        hits.set(key, (hits.get(key) ?? 0) + 1);
+        return { success: hits.get(key) <= 10 };
+      },
+    },
+  };
+}, 60_000);
+
+afterAll(() => proxy?.dispose());
+
+beforeEach(() => {
+  hits.clear();
+  generate.mockReset();
+  generate.mockResolvedValue(JSON.stringify(AI_REPLY));
+});
+
+const call = (method, path, body, token = 'user-a') => app.request(path, {
+  method,
+  headers: { 'content-type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+  body: body === undefined ? undefined : JSON.stringify(body),
+}, env);
+
+const analyse = async (token = 'user-a') => (await call('POST', '/api/analyse', { text: REQUEST }, token)).json();
+const field = (review, name) => review.points.find((p) => p.field === name);
+
+describe('public routes', () => {
+  it('GET /health returns 200', async () => {
+    const res = await call('GET', '/health', undefined, null);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('GET /api/config needs no token', async () => {
+    const res = await call('GET', '/api/config', undefined, null);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toHaveProperty('firebase');
+  });
+});
+
+describe('auth', () => {
+  it('rejects missing and invalid tokens', async () => {
+    expect((await call('GET', '/api/reviews', undefined, null)).status).toBe(401);
+    expect((await call('GET', '/api/reviews', undefined, 'bad')).status).toBe(401);
+  });
+});
+
+describe('POST /api/analyse', () => {
+  it('rejects short input without calling the AI', async () => {
+    const res = await call('POST', '/api/analyse', { text: 'too short' });
+    expect(res.status).toBe(400);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('rejects bodies over 32 KB', async () => {
+    const res = await call('POST', '/api/analyse', { text: 'x'.repeat(40_000) });
+    expect(res.status).toBe(413);
+  });
+
+  it('checks quotes, fills missing fields and builds the brief', async () => {
+    const res = await call('POST', '/api/analyse', { text: REQUEST });
+    expect(res.status).toBe(201);
+    const review = await res.json();
+
+    expect(field(review, 'Pages/screens')).toMatchObject({ label: 'Confirmed', source: 'request' });
+    expect(field(review, 'Budget').label).toBe('Needs review');
+    expect(field(review, 'Content provider')).toMatchObject({ label: 'Missing', value: 'To be confirmed' });
+    expect(field(review, 'Goal')).toMatchObject({ label: 'Missing' });
+    expect(review.questions.map((q) => q.text)[0]).toBe('What date do you need the site live?');
+    expect(review.conflicts).toHaveLength(1);
+    expect(review.brief).toContain('Pages/screens: Home, About, Contact');
+    expect(review.brief).toContain('Budget: To be confirmed');
+    expect(review.brief_edited).toBe(false);
+  });
+
+  it('retries once on bad AI JSON, then returns 502', async () => {
+    generate.mockResolvedValue('not json');
+    const res = await call('POST', '/api/analyse', { text: REQUEST });
+    expect(res.status).toBe(502);
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers when the retry succeeds', async () => {
+    generate.mockResolvedValueOnce('{"points": "wrong"}');
+    expect((await call('POST', '/api/analyse', { text: REQUEST })).status).toBe(201);
+  });
+
+  it('returns 429 after 10 analyses per minute', async () => {
+    for (let i = 0; i < 10; i++) await call('POST', '/api/analyse', { text: REQUEST }, 'user-rate');
+    expect((await call('POST', '/api/analyse', { text: REQUEST }, 'user-rate')).status).toBe(429);
+  });
+});
+
+describe('ownership', () => {
+  it('hides a review from other users', async () => {
+    const { id } = await analyse('user-a');
+    expect((await call('GET', `/api/reviews/${id}`, undefined, 'user-b')).status).toBe(404);
+    expect((await call('PATCH', `/api/reviews/${id}/points/1`, { value: 'x' }, 'user-b')).status).toBe(404);
+    expect((await call('POST', `/api/reviews/${id}/questions/1/answer`, { answer: 'x' }, 'user-b')).status).toBe(404);
+    expect((await call('DELETE', `/api/reviews/${id}`, undefined, 'user-b')).status).toBe(404);
+    expect((await call('GET', `/api/reviews/${id}`)).status).toBe(200);
+  });
+
+  it('lists only the user\'s own reviews with label counts', async () => {
+    const { id } = await analyse('user-list');
+    await analyse('user-other');
+    const { reviews } = await (await call('GET', '/api/reviews', undefined, 'user-list')).json();
+    expect(reviews.map((r) => r.id)).toEqual([id]);
+    expect(reviews[0]).toMatchObject({ confirmed: 1, unclear: 2, needs_review: 1, open_questions: 3 });
+  });
+});
+
+describe('editing', () => {
+  it('answering a question confirms its point and rebuilds the brief', async () => {
+    const review = await analyse();
+    const question = review.questions.find((q) => q.text.startsWith('What date'));
+    const res = await call('POST', `/api/reviews/${review.id}/questions/${question.id}/answer`, { answer: 'By 14 March' });
+    const updated = await res.json();
+    expect(field(updated, 'Deadline')).toMatchObject({
+      label: 'Confirmed', value: 'By 14 March', source: 'client_reply', quote: 'By 14 March',
+    });
+    expect(updated.brief).toContain('Deadline: By 14 March');
+  });
+
+  it('a manual edit is saved as user_edit and can be set back to Unclear', async () => {
+    const review = await analyse();
+    const style = field(review, 'Design preference');
+    let res = await call('PATCH', `/api/reviews/${review.id}/points/${style.id}`, { value: 'Minimal, white space' });
+    expect(field(await res.json(), 'Design preference')).toMatchObject({ label: 'Confirmed', source: 'user_edit' });
+    res = await call('PATCH', `/api/reviews/${review.id}/points/${style.id}`, { label: 'Unclear' });
+    expect(field(await res.json(), 'Design preference').label).toBe('Unclear');
+    expect((await call('PATCH', `/api/reviews/${review.id}/points/${style.id}`, { label: 'Confirmed' })).status).toBe(400);
+  });
+
+  it('keeps an edited brief until the user asks to rebuild it', async () => {
+    const review = await analyse();
+    let res = await call('PUT', `/api/reviews/${review.id}/brief`, { brief: 'My own brief' });
+    expect(await res.json()).toMatchObject({ brief: 'My own brief', brief_edited: true });
+
+    const question = review.questions.find((q) => q.text.startsWith('What date'));
+    res = await call('POST', `/api/reviews/${review.id}/questions/${question.id}/answer`, { answer: 'By 14 March' });
+    expect(await res.json()).toMatchObject({ brief: 'My own brief', brief_stale: true });
+
+    res = await call('POST', `/api/reviews/${review.id}/brief/rebuild`);
+    const rebuilt = await res.json();
+    expect(rebuilt).toMatchObject({ brief_edited: false, brief_stale: false });
+    expect(rebuilt.brief).toContain('Deadline: By 14 March');
+  });
+});
+
+describe('DELETE /api/reviews/:id', () => {
+  it('removes the review and all related rows', async () => {
+    const { id } = await analyse();
+    expect((await call('DELETE', `/api/reviews/${id}`)).status).toBe(200);
+    expect((await call('GET', `/api/reviews/${id}`)).status).toBe(404);
+    for (const table of ['points', 'questions', 'conflicts']) {
+      const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE review_id = ?`).bind(id).first();
+      expect(row.n).toBe(0);
+    }
+  });
+});

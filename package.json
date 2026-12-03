@@ -1,0 +1,21 @@
+{
+  "name": "briefready",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "db:local": "wrangler d1 execute briefready --local --file=backend/schema.sql",
+    "db:remote": "wrangler d1 execute briefready --remote --file=backend/schema.sql",
+    "check:docs": "scripts/check-doc-words.sh"
+  },
+  "dependencies": {
+    "hono": "^4.13.23",
+    "jose": "^6.2.19"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
+  }
+}
