@@ -33,7 +33,7 @@ On mobile, the original sits above the tabs.
 
 ## 3. Points tab
 Card: field name, value, label badge, quote, Edit button.
-Order: Needs review, conflicts, Unclear, Missing, Confirmed.
+Order: Needs review, conflicts, Unclear, Missing, Confirmed. A conflict card has a "Client's decision" box and a Resolve conflict button. Points locked by a conflict show "In a conflict: resolve it first" and no Edit button; their questions show the same note instead of an answer box.
 
 ## 4. Questions tab
 Numbered by priority. Each has an answer box and Save. Top button: Copy all questions.

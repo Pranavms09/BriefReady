@@ -16,6 +16,8 @@ Work in this order:
 Point rules:
 - Use only facts stated in the request. Never guess or invent pages, dates, budgets or features.
 - Labels: "Confirmed" is clearly stated. "Unclear" is mentioned but vague. "Missing" is not in the request at all, and its "quote" is null.
+- Anything the request says is undecided ("not fixed", "not sure", "will decide later") is "Unclear", never "Confirmed".
+- Facts inside a conflict are "Unclear" until the client decides.
 - "quote" for Confirmed and Unclear points: one short, continuous piece of the request, copied exactly, character for character. Never use "..." and never join two pieces. Use the shortest piece that proves the point.
 - Vague words: add a separate "Unclear" point for every vague word or phrase, for example ${VAGUE_WORDS.map((w) => `"${w}"`).join(', ')}. Do this even when the word sits next to a clear fact: "a clean blog" gives a Confirmed point for the blog and an Unclear point for "clean". Its quote is just that word or phrase, and its field is the field of the thing it describes.
 - Field: put each point under the field it is about. A date belongs to the thing that happens then. A date for sending content, photos or text is a "Content provider" point, not the "Deadline". If that date is vague, it is a separate Unclear "Content provider" point. "Deadline" is only when the project must be finished or live.

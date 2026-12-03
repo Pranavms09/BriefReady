@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS points (
     quote TEXT,
     source TEXT NOT NULL DEFAULT 'request' CHECK (source IN
         ('request','client_reply','user_edit')),
+    conflict_id INTEGER,
     PRIMARY KEY (review_id, id)
 );
 

@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS points (
     quote TEXT,
     source TEXT NOT NULL DEFAULT 'request' CHECK (source IN
         ('request','client_reply','user_edit')),
+    conflict_id INTEGER,
     PRIMARY KEY (review_id, id)
 );
 
@@ -60,6 +61,7 @@ The composite primary keys already index `review_id`.
 - D1 enforces foreign keys by default, so deleting a review cascades.
 - `questions.point_id` refers to `points.id` in the same review. Code checks it exists. There is no FK because points are only deleted with their review.
 - Use `env.DB.prepare(sql).bind(...)` for every query. Never build SQL from strings.
+- `points.conflict_id` is the unresolved conflict that locks the point, or NULL. Resolving deletes the conflict and clears it. Older databases: run `backend/migrations/0001_points_conflict_id.sql` once.
 - A manual edit sets source `user_edit`. It is shown as "edited by you".
 - Every review query filters by `user_id` and hides rows older than 7 days.
 - The daily cron deletes reviews older than 7 days: `DELETE FROM reviews WHERE created_at < datetime('now', '-7 days')`.

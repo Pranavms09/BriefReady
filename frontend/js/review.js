@@ -112,6 +112,7 @@ async function save(method, suffix, body, message) {
 // ---------- Points tab ----------
 
 function sourceNote(p) {
+  if (p.conflict_id !== null) return [h('span', { class: 'tag' }, 'In a conflict: resolve it first'), h('p', { class: 'quote' }, p.quote)];
   if (p.source === 'client_reply') return [h('span', { class: 'tag' }, 'from client reply'), h('p', { class: 'quote' }, p.quote)];
   if (p.source === 'user_edit') return [h('span', { class: 'tag' }, 'edited by you')];
   if (p.label === 'Missing') return [h('span', { class: 'tag' }, 'Not in request')];
@@ -153,7 +154,7 @@ function pointCard(p) {
         type: 'button', class: 'btn btn-ghost',
         onclick: (e) => { e.stopPropagation(); save('PATCH', `/points/${p.id}`, { label: 'Unclear' }, 'Set back to Unclear.'); },
       }, 'Set back to Unclear'),
-      h('button', {
+      p.conflict_id === null && h('button', {
         type: 'button', class: 'btn btn-ghost', 'aria-label': `Edit ${p.field}`,
         onclick: (e) => { e.stopPropagation(); editForm(p, card); },
       }, 'Edit'))));
@@ -168,13 +169,24 @@ function pointCard(p) {
 
 function conflictCard(c) {
   const key = `c${c.id}`;
+  const decisionBox = h('textarea', { class: 'textarea', rows: '2', maxlength: '2000', 'aria-label': "Client's decision" });
+  const form = h('form', { class: 'stack', onsubmit: (e) => {
+    e.preventDefault();
+    if (!decisionBox.value.trim()) return setStatus(status, "Type the client's decision first.", true);
+    save('POST', `/conflicts/${c.id}/resolve`, { answer: decisionBox.value }, 'Conflict resolved. Check the unlocked points.');
+  } },
+  decisionBox,
+  h('div', {}, h('button', { type: 'submit', class: 'btn btn-outline' }, 'Resolve conflict')));
+  form.addEventListener('click', (e) => e.stopPropagation());
+  form.addEventListener('keydown', (e) => e.stopPropagation());
   const card = h('article', {
     class: `card conflict${selected === key ? ' is-selected' : ''}`, 'data-key': key, tabindex: '0', role: 'button',
     'aria-pressed': String(selected === key),
   },
   h('div', { class: 'point-top' }, h('span', { class: 'tag' }, 'Conflict'), h('span', { class: 'badge b-conflict' }, h('span', { class: 'badge-icon', 'aria-hidden': 'true' }, '⇄'), 'Clash')),
   h('div', { class: 'conflict-quotes' }, h('span', {}, c.quote_a), h('span', {}, c.quote_b)),
-  h('p', {}, c.question));
+  h('p', {}, c.question),
+  form);
   card.addEventListener('click', () => select(key));
   card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key); } });
   return card;
@@ -195,7 +207,8 @@ function renderPoints() {
 function questionItem(q, index) {
   const point = review.points.find((p) => p.id === q.point_id);
   const answerBox = h('textarea', { class: 'textarea', rows: '2', maxlength: '2000', 'aria-label': `Client's answer to question ${index + 1}` }, q.answer ?? '');
-  const form = h('form', { class: 'stack', hidden: Boolean(q.answer), onsubmit: (e) => {
+  const locked = Boolean(point?.conflict_id);
+  const form = h('form', { class: 'stack', hidden: Boolean(q.answer) || locked, onsubmit: (e) => {
     e.preventDefault();
     if (!answerBox.value.trim()) return setStatus(status, "Type the client's answer first.", true);
     save('POST', `/questions/${q.id}/answer`, { answer: answerBox.value }, 'Answer saved.');
@@ -208,6 +221,7 @@ function questionItem(q, index) {
     h('div', { class: 'q-body' },
       h('p', {}, q.text),
       h('div', {}, point ? badge(point.label, `${point.label} · ${point.field}`) : h('span', { class: 'tag' }, 'General')),
+      locked && h('span', { class: 'tag' }, 'In a conflict: resolve it on the Points tab first'),
       q.answer && h('div', { class: 'answered' },
         h('p', {}, q.answer),
         h('span', { class: 'tag' }, 'from client reply'),

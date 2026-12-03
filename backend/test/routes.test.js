@@ -217,3 +217,72 @@ describe('DELETE /api/reviews/:id', () => {
     }
   });
 });
+
+describe('undecided wording and conflicts', () => {
+  const BAKERY = 'Just a simple one-page site with our menu. Can you also add a blog page? Budget is not fixed yet.';
+  const reply = {
+    conflicts: [{ quote_a: 'one-page site', quote_b: 'blog page', question: 'One page, or a blog page too?' }],
+    points: [
+      { category: 'deliverable', field: 'Pages/screens', value: 'One-page site', label: 'Confirmed', quote: 'one-page site' },
+      { category: 'deliverable', field: 'Pages/screens', value: 'Blog page', label: 'Unclear', quote: 'blog page', question: 'Do you need a blog?', priority: 2 },
+      { category: 'feature', field: 'Features', value: 'Menu', label: 'Confirmed', quote: 'menu' },
+      { category: 'constraint', field: 'Budget', value: 'Not fixed', label: 'Confirmed', quote: 'Budget', question: 'What is your budget?', priority: 1 },
+    ],
+  };
+  const analyseBakery = async () => {
+    generate.mockResolvedValue(JSON.stringify(reply));
+    return (await call('POST', '/api/analyse', { text: BAKERY })).json();
+  };
+
+  it('stores undecided and conflicted facts as Unclear, out of the brief and checklist', async () => {
+    const review = await analyseBakery();
+    const pages = review.points.filter((p) => p.field === 'Pages/screens');
+    expect(pages.map((p) => [p.label, p.conflict_id])).toEqual([['Unclear', 1], ['Unclear', 1]]);
+    expect(field(review, 'Features')).toMatchObject({ label: 'Confirmed', conflict_id: null });
+    expect(field(review, 'Budget').label).toBe('Unclear');
+    expect(review.brief).toContain('Budget: To be confirmed');
+    expect(review.brief).toContain('Pages/screens: To be confirmed');
+    expect(review.brief).toContain('Checklist:\n[ ] Menu');
+    expect(review.brief).not.toContain('[ ] Blog page');
+  });
+
+  it('blocks editing a conflicted point until the conflict is resolved', async () => {
+    const review = await analyseBakery();
+    const blog = review.points.find((p) => p.value === 'Blog page');
+    const res = await call('PATCH', `/api/reviews/${review.id}/points/${blog.id}`, { value: 'Blog page' });
+    expect(res.status).toBe(409);
+    const question = review.questions.find((q) => q.point_id === blog.id);
+    const answer = await call('POST', `/api/reviews/${review.id}/questions/${question.id}/answer`, { answer: 'Yes' });
+    expect(answer.status).toBe(409);
+  });
+
+  it('resolving adds the decision, removes the conflict and unlocks its points', async () => {
+    const review = await analyseBakery();
+    const res = await call('POST', `/api/reviews/${review.id}/conflicts/1/resolve`, { answer: 'Two pages: home and blog' });
+    expect(res.status).toBe(200);
+    const after = await res.json();
+    expect(after.conflicts).toEqual([]);
+    expect(after.points.at(-1)).toMatchObject({ field: 'Pages/screens', value: 'Two pages: home and blog', label: 'Confirmed', source: 'client_reply' });
+    expect(after.points.filter((p) => p.conflict_id !== null)).toEqual([]);
+    expect(after.brief).toContain('Pages/screens: Two pages: home and blog');
+    expect(after.brief).toContain('[ ] Two pages: home and blog');
+
+    const blog = after.points.find((p) => p.value === 'Blog page');
+    expect((await call('PATCH', `/api/reviews/${review.id}/points/${blog.id}`, { value: 'Blog page' })).status).toBe(200);
+  });
+
+  it('keeps a point Unclear when the client answer is still undecided', async () => {
+    const review = await analyseBakery();
+    const question = review.questions.find((q) => q.text === 'What is your budget?');
+    const after = await (await call('POST', `/api/reviews/${review.id}/questions/${question.id}/answer`, { answer: 'Not sure yet, will decide later' })).json();
+    expect(field(after, 'Budget')).toMatchObject({ label: 'Unclear', source: 'client_reply' });
+    expect(after.brief).toContain('Budget: To be confirmed');
+  });
+
+  it('checks the decision text too, and 404s an unknown conflict', async () => {
+    const review = await analyseBakery();
+    const after = await (await call('POST', `/api/reviews/${review.id}/conflicts/1/resolve`, { answer: 'Not decided yet' })).json();
+    expect(after.points.at(-1).label).toBe('Unclear');
+    expect((await call('POST', `/api/reviews/${review.id}/conflicts/9/resolve`, { answer: 'x' })).status).toBe(404);
+  });
+});

@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { generate, AiError } from './ai.js';
 import { verifyIdToken } from './auth.js';
-import { validateRequestText, normalizeRequestText, parseAiOutput, checkReview, buildBrief } from './checks.js';
+import { validateRequestText, normalizeRequestText, parseAiOutput, checkReview, buildBrief, isUndecided } from './checks.js';
 import * as db from './db.js';
 
 const MAX_VALUE = 500;
@@ -118,12 +118,14 @@ api.patch('/reviews/:id/points/:pid', async (c) => {
   if (!review) return notFound(c);
   const point = review.points.find((p) => String(p.id) === c.req.param('pid'));
   if (!point) return c.json({ error: 'Point not found.' }, 404);
+  if (point.conflict_id !== null) return c.json({ error: 'Resolve the conflict first.' }, 409);
 
   const body = await readBody(c);
   if (typeof body.value === 'string') {
     const value = body.value.trim();
     if (!value || value.length > MAX_VALUE) return c.json({ error: `Value must be 1 to ${MAX_VALUE} characters.` }, 400);
-    Object.assign(point, { value, label: 'Confirmed', quote: null, source: 'user_edit' });
+    const label = isUndecided(value) ? 'Unclear' : 'Confirmed';
+    Object.assign(point, { value, label, quote: null, source: 'user_edit' });
   } else if (body.label === 'Unclear') {
     point.label = 'Unclear';
   } else {
@@ -142,13 +144,48 @@ api.post('/reviews/:id/questions/:qid/answer', async (c) => {
   const answer = typeof body.answer === 'string' ? body.answer.trim() : '';
   if (!answer || answer.length > MAX_ANSWER) return c.json({ error: `Answer must be 1 to ${MAX_ANSWER} characters.` }, 400);
 
-  const statements = [db.answerQuestionStmt(c.env.DB, review.id, question.id, answer)];
   const point = review.points.find((p) => p.id === question.point_id);
+  if (point?.conflict_id) return c.json({ error: 'Resolve the conflict first.' }, 409);
+  const statements = [db.answerQuestionStmt(c.env.DB, review.id, question.id, answer)];
   if (point) {
-    Object.assign(point, { value: answer, label: 'Confirmed', quote: answer, source: 'client_reply' });
+    const label = isUndecided(answer) ? 'Unclear' : 'Confirmed';
+    Object.assign(point, { value: answer, label, quote: answer, source: 'client_reply' });
     statements.push(db.updatePointStmt(c.env.DB, review.id, point));
   }
   return saveChanges(c, review, statements);
+});
+
+// The client's decision becomes one new point. The conflict is removed and its points are unlocked,
+// still Unclear, so the user confirms or changes each one.
+api.post('/reviews/:id/conflicts/:cid/resolve', async (c) => {
+  const review = await loadOwned(c);
+  if (!review) return notFound(c);
+  const conflict = review.conflicts.find((x) => String(x.id) === c.req.param('cid'));
+  if (!conflict) return c.json({ error: 'Conflict not found.' }, 404);
+
+  const body = await readBody(c);
+  const answer = typeof body.answer === 'string' ? body.answer.trim() : '';
+  if (!answer || answer.length > MAX_ANSWER) return c.json({ error: `Decision must be 1 to ${MAX_ANSWER} characters.` }, 400);
+
+  const linked = review.points.filter((p) => p.conflict_id === conflict.id);
+  const decision = {
+    id: Math.max(0, ...review.points.map((p) => p.id)) + 1,
+    category: linked[0]?.category ?? 'constraint',
+    field: linked[0]?.field ?? 'Decision',
+    value: answer,
+    label: isUndecided(answer) ? 'Unclear' : 'Confirmed',
+    quote: answer,
+    source: 'client_reply',
+    conflict_id: null,
+  };
+  for (const p of linked) p.conflict_id = null;
+  review.points.push(decision);
+  review.conflicts = review.conflicts.filter((x) => x.id !== conflict.id);
+  return saveChanges(c, review, [
+    db.insertPointStmt(c.env.DB, review.id, decision),
+    db.unlinkConflictStmt(c.env.DB, review.id, conflict.id),
+    db.deleteConflictStmt(c.env.DB, review.id, conflict.id),
+  ]);
 });
 
 api.put('/reviews/:id/brief', async (c) => {

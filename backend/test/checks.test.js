@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  TBC, buildBrief, checkReview, checklist, normalizeRequestText, parseAiOutput, validateRequestText,
+  TBC, buildBrief, checkReview, checklist, isUndecided, normalizeRequestText, parseAiOutput, validateRequestText,
 } from '../src/checks.js';
 
 const REQUEST = 'Can you build us a modern website quickly? We need a home page and a contact page.';
@@ -161,6 +161,50 @@ describe('checkReview', () => {
     expect(checkReview(REQUEST, ai({ conflicts })).conflicts).toEqual([
       { id: 1, quote_a: 'modern', quote_b: 'quickly', question: 'Which matters more?' },
     ]);
+  });
+});
+
+describe('undecided wording', () => {
+  it('recognises open wording, and only that', () => {
+    expect(['Budget is not fixed yet', 'not sure about colours', 'we will decide later', 'Undecided', 'price TBD'].every(isUndecided)).toBe(true);
+    expect(['Budget is £1,500', 'Fixed price', 'We are sure'].some(isUndecided)).toBe(false);
+  });
+
+  it('turns a Confirmed point in an undecided sentence into Unclear, and the brief shows To be confirmed', () => {
+    const points = [
+      point({ category: 'constraint', field: 'Budget', value: 'Not fixed', quote: 'Budget' }),
+      point({ category: 'feature', field: 'Features', value: 'Menu', quote: 'menu' }),
+    ];
+    const result = checkReview(BAKERY, ai({ points }));
+    expect(result.points.slice(0, 2).map((p) => p.label)).toEqual(['Unclear', 'Confirmed']);
+    expect(buildBrief(result.points)).toContain(`Budget: ${TBC}`);
+  });
+});
+
+describe('conflicts lock their points', () => {
+  const conflicts = [{ quote_a: 'one-page site', quote_b: 'blog page', question: 'One page, or a blog page too?' }];
+
+  it('labels Confirmed points inside a conflict Unclear and links them to it', () => {
+    const points = [
+      point({ quote: 'one-page site', value: 'One-page site' }),
+      point({ quote: 'blog page', value: 'Blog page' }),
+      point({ category: 'feature', field: 'Features', quote: 'menu', value: 'Menu' }),
+    ];
+    const result = checkReview(BAKERY, ai({ points, conflicts }));
+    expect(result.points.slice(0, 3).map((p) => [p.label, p.conflict_id])).toEqual([['Unclear', 1], ['Unclear', 1], ['Confirmed', null]]);
+    expect(checklist(result.points)).toEqual(['Menu']);
+  });
+
+  it('locks an Unclear point inside a conflict too, and keeps its question linked', () => {
+    const points = [point({ quote: 'blog page', value: 'Blog page', label: 'Unclear', question: 'Blog?', priority: 1 })];
+    const result = checkReview(BAKERY, ai({ points, conflicts }));
+    expect(result.points[0]).toMatchObject({ label: 'Unclear', conflict_id: 1 });
+    expect(result.questions[0].point_id).toBe(1);
+  });
+
+  it('leaves points alone when there is no conflict', () => {
+    const points = [point({ quote: 'blog page', value: 'Blog page' })];
+    expect(checkReview(BAKERY, ai({ points })).points[0]).toMatchObject({ label: 'Confirmed', conflict_id: null });
   });
 });
 

@@ -12,7 +12,7 @@ export async function loadReview(db, id, uid) {
   const [review, points, questions, conflicts] = await db.batch([
     db.prepare(`SELECT id, request_text, brief, brief_edited, created_at FROM reviews
                 WHERE id = ? AND user_id = ? AND ${ACTIVE}`).bind(id, uid),
-    db.prepare(`SELECT id, category, field, value, label, quote, source FROM points
+    db.prepare(`SELECT id, category, field, value, label, quote, source, conflict_id FROM points
                 WHERE review_id = ? ORDER BY id`).bind(id),
     db.prepare(`SELECT id, point_id, text, priority, answer FROM questions
                 WHERE review_id = ? ORDER BY priority, id`).bind(id),
@@ -50,9 +50,9 @@ export async function insertReview(db, { id, uid, requestText, brief, points, qu
     db.prepare('INSERT INTO reviews (id, user_id, request_text, brief) VALUES (?, ?, ?, ?)')
       .bind(id, uid, requestText, brief),
     ...points.map((p) => db.prepare(
-      `INSERT INTO points (review_id, id, category, field, value, label, quote, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, p.id, p.category, p.field, p.value, p.label, p.quote, p.source)),
+      `INSERT INTO points (review_id, id, category, field, value, label, quote, source, conflict_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, p.id, p.category, p.field, p.value, p.label, p.quote, p.source, p.conflict_id)),
     ...questions.map((q) => db.prepare(
       'INSERT INTO questions (review_id, id, point_id, text, priority) VALUES (?, ?, ?, ?, ?)',
     ).bind(id, q.id, q.point_id, q.text, q.priority)),
@@ -66,6 +66,20 @@ export async function insertReview(db, { id, uid, requestText, brief, points, qu
 export const updatePointStmt = (db, reviewId, p) => db.prepare(
   'UPDATE points SET value = ?, label = ?, quote = ?, source = ? WHERE review_id = ? AND id = ?',
 ).bind(p.value, p.label, p.quote, p.source, reviewId, p.id);
+
+export const insertPointStmt = (db, reviewId, p) => db.prepare(
+  `INSERT INTO points (review_id, id, category, field, value, label, quote, source)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+).bind(reviewId, p.id, p.category, p.field, p.value, p.label, p.quote, p.source);
+
+// Resolving a conflict unlocks its points and removes it.
+export const unlinkConflictStmt = (db, reviewId, conflictId) => db.prepare(
+  'UPDATE points SET conflict_id = NULL WHERE review_id = ? AND conflict_id = ?',
+).bind(reviewId, conflictId);
+
+export const deleteConflictStmt = (db, reviewId, conflictId) => db.prepare(
+  'DELETE FROM conflicts WHERE review_id = ? AND id = ?',
+).bind(reviewId, conflictId);
 
 export const answerQuestionStmt = (db, reviewId, questionId, answer) => db.prepare(
   'UPDATE questions SET answer = ? WHERE review_id = ? AND id = ?',

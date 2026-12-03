@@ -44,6 +44,9 @@ Cloudflare Worker "briefready" (backend/src/index.js, Hono)
 ### Answer and Update
 `POST /api/reviews/:id/questions/:qid/answer` → point becomes Confirmed with source `client_reply` → brief rebuilt, unless `brief_edited` is set, in which case the browser asks first.
 
+### Resolve a conflict
+`POST /api/reviews/:id/conflicts/:cid/resolve` → decision saved as a new point (`client_reply`) → conflict deleted, its locked points (`conflict_id`) unlocked → brief rebuilt as above.
+
 ### Cleanup
 Cron Trigger → `scheduled()` → `DELETE FROM reviews WHERE created_at < now - 7 days` (children cascade).
 

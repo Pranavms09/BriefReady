@@ -52,6 +52,7 @@ All `/api/*` routes except `/api/config` need `Authorization: Bearer <Firebase I
 | GET | /api/reviews/:id | none | full review |
 | PATCH | /api/reviews/:id/points/:pid | `{value}` or `{label: "Unclear"}` | full review |
 | POST | /api/reviews/:id/questions/:qid/answer | `{answer}` | full review |
+| POST | /api/reviews/:id/conflicts/:cid/resolve | `{answer}` | full review |
 | PUT | /api/reviews/:id/brief | `{brief}` | full review |
 | POST | /api/reviews/:id/brief/rebuild | none | full review |
 | DELETE | /api/reviews/:id | none | `{ok: true}` |
@@ -59,7 +60,7 @@ All `/api/*` routes except `/api/config` need `Authorization: Bearer <Firebase I
 Errors: `{"error": "message"}` with 400, 401 (no or bad token), 404 (missing, expired or another user's), 413, 429, 502 (AI failed).
 
 ## 5. Full review format
-`id`, `request_text`, `created_at`, `brief`, `brief_edited`, `brief_stale`, `points[]` (`id, category, field, value, label, quote, source`), `questions[]` (`id, point_id, text, priority, answer`), `conflicts[]` (`id, quote_a, quote_b, question`). Child `id`s are 1..n per review. `brief_stale` is true when the user edited the brief and the points have since changed.
+`id`, `request_text`, `created_at`, `brief`, `brief_edited`, `brief_stale`, `points[]` (`id, category, field, value, label, quote, source, conflict_id`), `questions[]` (`id, point_id, text, priority, answer`), `conflicts[]` (`id, quote_a, quote_b, question`). Child `id`s are 1..n per review. `brief_stale` is true when the user edited the brief and the points have since changed.
 
 ## 6. AI prompt rules (`ai.js`)
 - Request sent inside `<request>` tags as data; the system prompt says to ignore instructions in it.
@@ -79,7 +80,9 @@ Before analysis and storage, `normalizeRequestText()` turns `\r\n` into `\n` and
 1. Shape and labels valid, or retry once, then 502.
 2. Confirmed/Unclear quote must be non-empty and `requestText.includes(quote)`; otherwise "Needs review".
 3. Missing points get value "To be confirmed" and no quote. Standard fields get their category from `STANDARD_FIELDS`, not the AI.
-3a. A `VAGUE_WORDS` entry found in the request with no Unclear point quoting it gets an Unclear "Vague wording" point with the exact words.
+3a. A Confirmed point whose quote sits in a sentence with undecided wording (`isUndecided`: "not fixed", "not sure", "decide later", TBD) becomes Unclear.
+3b. A Confirmed or Unclear point whose quote overlaps a kept conflict quote becomes Unclear with `conflict_id` set (locked).
+3c. A `VAGUE_WORDS` entry found in the request with no Unclear point quoting it gets an Unclear "Vague wording" point with the exact words.
 4. Any standard field the AI left out is added as Missing.
 5. Conflicts kept only if both quotes are found. Questions sorted by priority (unranked last), max 8; a question on a Confirmed point stays unlinked (an answer must never overwrite a confirmed fact).
 
@@ -89,8 +92,10 @@ A matching quote proves the words exist, not that the AI understood them. The us
 Built by `buildBrief()` from points: each standard field shows its Confirmed values joined with "; " or "To be confirmed"; other points listed; checklist = Confirmed deliverables and features.
 
 ## 9. Editing
-- Answer: saves the answer; the linked point becomes Confirmed, source `client_reply`, quote = answer.
-- Manual edit: value set, Confirmed, source `user_edit`. `{label: "Unclear"}` sets a point back.
+- Answer: saves the answer; the linked point becomes Confirmed (Unclear if the answer is undecided), source `client_reply`, quote = answer. 409 if the point is locked by a conflict.
+- Resolve conflict: the client's decision becomes a new point (field and category of the first locked point, source `client_reply`); the conflict row is deleted and its points unlocked, still Unclear, for the user to confirm or change.
+- Locked points cannot be edited (409).
+- Manual edit: value set, Confirmed (Unclear if undecided), source `user_edit`. `{label: "Unclear"}` sets a point back.
 - After a change the brief is rebuilt unless `brief_edited`; then `brief_stale` shows and the user may rebuild.
 
 ## 10. Non-functional

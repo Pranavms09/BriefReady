@@ -11,6 +11,10 @@ const AI_LABELS = ['Confirmed', 'Unclear', 'Missing'];
 // Named in the prompt. If the AI misses one, code adds an Unclear point with the exact words.
 export const VAGUE_WORDS = ['modern', 'simple', 'ASAP', 'next week', 'look nice'];
 
+// Wording that says something is still open. A fact said this way is never Confirmed.
+const UNDECIDED = /\b(not fixed|not sure|unsure|undecided|not decided|decide later|to be decided|tbd|not final)\b/i;
+export const isUndecided = (text) => UNDECIDED.test(text);
+
 // PRD §6: always checked. The AI is told to use these exact field names.
 export const STANDARD_FIELDS = [
   ['Goal', 'goal'],
@@ -26,6 +30,24 @@ export const STANDARD_FIELDS = [
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 const sameField = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const overlaps = (a, b) => a.includes(b) || b.includes(a);
+
+// The sentence of the request that holds the quote.
+function sentenceOf(text, quote) {
+  const start = text.indexOf(quote);
+  const before = text.slice(0, start);
+  const from = Math.max(...['.', '!', '?', '\n'].map((mark) => before.lastIndexOf(mark))) + 1;
+  const end = start + quote.length;
+  const next = text.slice(end).search(/[.!?\n]/);
+  return text.slice(from, next < 0 ? text.length : end + next);
+}
+
+// Character range of the first match, as the Proof Check highlights it.
+function span(text, quote) {
+  const start = text.indexOf(quote);
+  return { start, end: start + quote.length };
+}
+
+const spansOverlap = (a, b) => a.start < b.end && b.start < a.end;
 
 export function validateRequestText(text) {
   if (typeof text !== 'string') return "Paste the client's request as text.";
@@ -78,15 +100,33 @@ export function checkReview(requestText, ai) {
       label: p.label,
       quote: p.quote ?? null,
       source: 'request',
+      conflict_id: null,
     };
     if (point.label === 'Missing') {
       point.value = TBC;
       point.quote = null;
     } else if (!isText(point.quote) || !requestText.includes(point.quote)) {
       point.label = 'Needs review';
+    } else if (point.label === 'Confirmed' && isUndecided(sentenceOf(requestText, point.quote))) {
+      point.label = 'Unclear';
     }
     return point;
   });
+
+  const conflicts = ai.conflicts
+    .filter((c) => isText(c.quote_a) && isText(c.quote_b) &&
+      requestText.includes(c.quote_a) && requestText.includes(c.quote_b))
+    .map((c, i) => ({ id: i + 1, quote_a: c.quote_a, quote_b: c.quote_b, question: c.question.trim() }));
+
+  // A quoted fact inside an unresolved conflict stays Unclear, and locked, until the user resolves it.
+  for (const point of points) {
+    if (point.label !== 'Confirmed' && point.label !== 'Unclear') continue;
+    const range = span(requestText, point.quote);
+    const clash = conflicts.find((c) => spansOverlap(range, span(requestText, c.quote_a)) || spansOverlap(range, span(requestText, c.quote_b)));
+    if (!clash) continue;
+    point.label = 'Unclear';
+    point.conflict_id = clash.id;
+  }
 
   for (const word of VAGUE_WORDS) {
     const match = requestText.match(new RegExp(`\\b${word}\\b`, 'i'));
@@ -95,14 +135,14 @@ export function checkReview(requestText, ai) {
     const covered = points.some((p) => p.label === 'Unclear' && overlaps(p.quote.toLowerCase(), found));
     if (covered) continue;
     points.push({
-      id: points.length + 1, category: 'constraint', field: 'Vague wording', value: match[0], label: 'Unclear', quote: match[0], source: 'request',
+      id: points.length + 1, category: 'constraint', field: 'Vague wording', value: match[0], label: 'Unclear', quote: match[0], source: 'request', conflict_id: null,
     });
   }
 
   for (const [field, category] of STANDARD_FIELDS) {
     if (!points.some((p) => sameField(p.field, field))) {
       points.push({
-        id: points.length + 1, category, field, value: TBC, label: 'Missing', quote: null, source: 'request',
+        id: points.length + 1, category, field, value: TBC, label: 'Missing', quote: null, source: 'request', conflict_id: null,
       });
     }
   }
@@ -120,11 +160,6 @@ export function checkReview(requestText, ai) {
     .sort((a, b) => a.priority - b.priority)
     .slice(0, MAX_QUESTIONS)
     .map((q, i) => ({ id: i + 1, ...q, answer: null }));
-
-  const conflicts = ai.conflicts
-    .filter((c) => isText(c.quote_a) && isText(c.quote_b) &&
-      requestText.includes(c.quote_a) && requestText.includes(c.quote_b))
-    .map((c, i) => ({ id: i + 1, quote_a: c.quote_a, quote_b: c.quote_b, question: c.question.trim() }));
 
   return { points, questions, conflicts };
 }
