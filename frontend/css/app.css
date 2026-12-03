@@ -182,9 +182,11 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .check input { width: 18px; height: 18px; accent-color: var(--primary); }
 
 /* ---------- Landing ---------- */
-.site-header { position: absolute; top: 0; left: 0; right: 0; z-index: 10; }
+.site-header { position: absolute; top: 0; left: 0; right: 0; z-index: 10; background: rgba(250, 248, 243, .88); backdrop-filter: blur(8px); border-bottom: 1px solid var(--hairline); }
 .site-header .topbar-inner { height: 72px; }
-.site-header .nav a { padding: 0; }
+/* Over the hero photo, muted grey links lose contrast: use ink. */
+.site-header .nav a { padding: 0; color: var(--ink); font-weight: 500; }
+.site-header .nav a:hover { color: var(--primary); }
 .hero { position: relative; min-height: max(720px, 100vh); display: flex; align-items: flex-end; background: #E9E2D3 url('/img/hero.jpg') center / cover; }
 .hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, var(--paper) 0%, var(--paper) 30%, rgba(250, 248, 243, .92) 55%, rgba(250, 248, 243, .35) 85%, rgba(250, 248, 243, .15) 100%); }
 .hero-inner { position: relative; max-width: 980px; margin: 0 auto; padding: 0 var(--s3) var(--s12); text-align: center; display: grid; justify-items: center; gap: var(--s3); }
