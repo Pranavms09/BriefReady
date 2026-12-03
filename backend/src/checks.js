@@ -10,6 +10,8 @@ const AI_LABELS = ['Confirmed', 'Unclear', 'Missing'];
 
 // Named in the prompt. If the AI misses one, code adds an Unclear point with the exact words.
 export const VAGUE_WORDS = ['modern', 'simple', 'ASAP', 'next week', 'look nice'];
+// Points code adds for a missed vague word. Shown in the review only, never in the brief.
+const VAGUE_FIELD = 'Vague wording';
 
 // Wording that says something is still open. A fact said this way is never Confirmed.
 const UNDECIDED = /\b(not fixed|not sure|unsure|undecided|not decided|decide later|to be decided|tbd|not final)\b/i;
@@ -113,6 +115,19 @@ export function checkReview(requestText, ai) {
     return point;
   });
 
+  // A page or feature that only repeats the goal's words ("a portfolio website") names nothing: Missing.
+  const goalQuotes = points
+    .filter((p) => sameField(p.field, 'Goal') && (p.label === 'Confirmed' || p.label === 'Unclear'))
+    .map((p) => p.quote.toLowerCase());
+  for (const point of points) {
+    if (point.category !== 'deliverable' && point.category !== 'feature') continue;
+    if (point.label !== 'Confirmed' && point.label !== 'Unclear') continue;
+    if (!goalQuotes.some((goal) => overlaps(goal, point.quote.toLowerCase()))) continue;
+    point.label = 'Missing';
+    point.value = TBC;
+    point.quote = null;
+  }
+
   const conflicts = ai.conflicts
     .filter((c) => isText(c.quote_a) && isText(c.quote_b) &&
       requestText.includes(c.quote_a) && requestText.includes(c.quote_b))
@@ -135,7 +150,7 @@ export function checkReview(requestText, ai) {
     const covered = points.some((p) => p.label === 'Unclear' && overlaps(p.quote.toLowerCase(), found));
     if (covered) continue;
     points.push({
-      id: points.length + 1, category: 'constraint', field: 'Vague wording', value: match[0], label: 'Unclear', quote: match[0], source: 'request', conflict_id: null,
+      id: points.length + 1, category: 'constraint', field: VAGUE_FIELD, value: match[0], label: 'Unclear', quote: match[0], source: 'request', conflict_id: null,
     });
   }
 
@@ -179,7 +194,7 @@ export function buildBrief(points) {
     const confirmed = points.filter((p) => sameField(p.field, field) && p.label === 'Confirmed');
     lines.push(`${field}: ${confirmed.length ? confirmed.map((p) => p.value).join('; ') : TBC}`);
   }
-  const others = points.filter((p) => !STANDARD_FIELDS.some(([field]) => sameField(p.field, field)));
+  const others = points.filter((p) => p.field !== VAGUE_FIELD && !STANDARD_FIELDS.some(([field]) => sameField(p.field, field)));
   if (others.length) {
     lines.push('', 'Other points:');
     for (const p of others) lines.push(`- ${p.field}: ${shown(p)}`);

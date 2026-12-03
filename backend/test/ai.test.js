@@ -37,6 +37,10 @@ describe('generate', () => {
     expect(prompt).toMatch(/At most 8 questions in total/);
     expect(prompt).toMatch(/ordering needs a point for the details a customer must give/);
     expect(prompt).toMatch(/A date for sending content, photos or text is a "Content provider" point, not the "Deadline"/);
+    expect(prompt).toMatch(/Two facts in one sentence are two points/);
+    expect(prompt).toMatch(/whose quote and value both leave out the vague words/);
+    expect(prompt).toMatch(/Never drop the clear fact/);
+    expect(prompt).toMatch(/Never reuse it, or a general phrase like "a website", for "Pages\/screens" or "Features"/);
   });
 
   it('asks for conflicts first and puts each question on its point', async () => {

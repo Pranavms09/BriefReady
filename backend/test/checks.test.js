@@ -208,6 +208,54 @@ describe('conflicts lock their points', () => {
   });
 });
 
+describe('goal, two-fact sentences and vague wording in the brief', () => {
+  const PORTFOLIO = 'Hi, I need a portfolio website. Please let me know your price.';
+  const goal = point({ category: 'goal', field: 'Goal', value: 'Portfolio website', quote: 'portfolio website' });
+
+  it('turns pages and features that only repeat the goal into Missing', () => {
+    const points = [
+      goal,
+      point({ field: 'Pages/screens', value: 'Portfolio website', label: 'Unclear', quote: 'portfolio website' }),
+      point({ category: 'feature', field: 'Features', value: 'Portfolio', quote: 'a portfolio website' }),
+    ];
+    const result = checkReview(PORTFOLIO, ai({ points }));
+    expect(result.points.map((p) => [p.field, p.label])).toEqual([
+      ['Goal', 'Confirmed'], ['Pages/screens', 'Missing'], ['Features', 'Missing'],
+      ['Content provider', 'Missing'], ['Design preference', 'Missing'], ['Deadline', 'Missing'],
+      ['Budget', 'Missing'], ['Definition of done', 'Missing'],
+    ]);
+    const brief = buildBrief(result.points);
+    expect(brief).toContain('Goal: Portfolio website');
+    expect(brief).toContain(`Pages/screens: ${TBC}`);
+    expect(brief).toContain(`Features: ${TBC}`);
+    expect(checklist(result.points)).toEqual([]);
+  });
+
+  it('keeps a real page next to the goal', () => {
+    const request = 'I need a portfolio website with a gallery page.';
+    const points = [goal, point({ field: 'Pages/screens', value: 'Gallery', quote: 'a gallery page' })];
+    expect(checkReview(request, ai({ points })).points[1]).toMatchObject({ label: 'Confirmed', value: 'Gallery' });
+  });
+
+  it('keeps the clear fact of a two-fact sentence in the brief and the vague date in the review', () => {
+    const points = [
+      point({ category: 'responsibility', field: 'Content provider', value: 'Client sends the photos', quote: 'I will send the photos' }),
+      point({ category: 'responsibility', field: 'Content provider', value: 'When: next week', label: 'Unclear', quote: 'next week' }),
+    ];
+    const result = checkReview(BAKERY, ai({ points }));
+    expect(result.points.slice(0, 2).map((p) => p.label)).toEqual(['Confirmed', 'Unclear']);
+    expect(buildBrief(result.points)).toContain('Content provider: Client sends the photos\n');
+  });
+
+  it('keeps a vague word code added in the review, not in the brief', () => {
+    const result = checkReview(BAKERY, ai({ points: [] }));
+    expect(result.points.find((p) => p.quote === 'simple')).toMatchObject({ field: 'Vague wording', label: 'Unclear' });
+    const brief = buildBrief(result.points);
+    expect(brief).not.toContain('Vague wording');
+    expect(brief).not.toContain('Other points');
+  });
+});
+
 describe('normalizeRequestText', () => {
   it('turns non-breaking spaces and \\r\\n into plain spaces and \\n, nothing else', () => {
     expect(normalizeRequestText('  A.  B.\r\nC.\rD   E  ')).toBe('A.  B.\nC.\nD   E');
