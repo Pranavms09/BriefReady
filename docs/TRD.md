@@ -66,10 +66,11 @@ Errors: `{"error": "message"}` with 400, 401 (no or bad token), 404 (missing, ex
 - Only stated facts. Labels Confirmed, Unclear, Missing (quote null).
 - One point per fact: each page, feature, date and constraint is its own point; many points may share a field.
 - Quote: one short, continuous, exact piece of the request. No "...", no joined pieces.
-- A separate Unclear point for every vague word ("modern", "simple", "ASAP", "next week", "look nice").
-- A separate Missing point, named after the detail, for each undecided feature detail (online payment → "Payment method"). Never assume answers.
+- Work order: conflicts (every pair of page, scope, date and budget statements), vague words, feature details, points, questions. The schema puts `conflicts` before `points`.
+- A separate Unclear point for every vague word (`VAGUE_WORDS`), under the field it describes. A date for sending content is a Content provider point, not the Deadline.
+- A separate Missing point, named after the detail, for each undecided feature detail (online payment → "Payment method"; ordering → what the customer must give). Never assume answers.
 - At least one point for each standard field: Goal, Pages/screens, Features, Content provider, Design preference, Deadline, Budget, Definition of done.
-- At most 8 questions, most important first; `point` is the 1-based index of the related Unclear or Missing point.
+- Each question sits on its own point (`question`, `priority`), so links never depend on the AI counting. At most 8, ranked by impact on work or cost; style questions last.
 - `responseSchema` enforces the JSON shape; temperature 0; 30 s timeout.
 
 ## 7. Checks in code (`checks.js`)
@@ -77,9 +78,10 @@ Before analysis and storage, `normalizeRequestText()` turns `\r\n` into `\n` and
 
 1. Shape and labels valid, or retry once, then 502.
 2. Confirmed/Unclear quote must be non-empty and `requestText.includes(quote)`; otherwise "Needs review".
-3. Missing points get value "To be confirmed" and no quote.
+3. Missing points get value "To be confirmed" and no quote. Standard fields get their category from `STANDARD_FIELDS`, not the AI.
+3a. A `VAGUE_WORDS` entry found in the request with no Unclear point quoting it gets an Unclear "Vague wording" point with the exact words.
 4. Any standard field the AI left out is added as Missing.
-5. Conflicts kept only if both quotes are found. Questions sorted by priority, max 8, invalid point links and links to Confirmed points set to null (an answer must never overwrite a confirmed fact).
+5. Conflicts kept only if both quotes are found. Questions sorted by priority (unranked last), max 8; a question on a Confirmed point stays unlinked (an answer must never overwrite a confirmed fact).
 
 A matching quote proves the words exist, not that the AI understood them. The user must review.
 

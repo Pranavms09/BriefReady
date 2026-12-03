@@ -11,7 +11,9 @@ const point = (over) => ({
   quote: 'a home page and a contact page', ...over,
 });
 
-const ai = (over = {}) => ({ points: [point()], questions: [], conflicts: [], ...over });
+const ai = (over = {}) => ({ points: [point()], conflicts: [], ...over });
+
+const BAKERY = readFileSync(new URL('./fixtures/bakery-blog.txt', import.meta.url), 'utf8');
 
 describe('validateRequestText', () => {
   it('rejects non-text, short and long input', () => {
@@ -72,25 +74,56 @@ describe('checkReview', () => {
     expect(points.find((p) => p.field === 'Budget')).toMatchObject({ label: 'Missing', value: TBC });
   });
 
-  it('keeps at most 8 questions, sorted by priority, with valid point links only', () => {
-    const questions = Array.from({ length: 10 }, (_, i) => ({ text: `Q${i}`, priority: 10 - i, point: i === 9 ? 1 : 99 }));
-    const result = checkReview(REQUEST, ai({ points: [point({ label: 'Unclear' })], questions }));
+  it('keeps at most 8 questions, most important first, unranked ones last', () => {
+    const points = Array.from({ length: 10 }, (_, i) =>
+      point({ field: `Detail ${i}`, label: 'Missing', quote: null, question: `Q${i}`, priority: i === 0 ? null : 10 - i }));
+    const result = checkReview(REQUEST, ai({ points }));
     expect(result.questions).toHaveLength(8);
-    expect(result.questions[0]).toMatchObject({ id: 1, text: 'Q9', priority: 1, point_id: 1, answer: null });
-    expect(result.questions[1].point_id).toBeNull();
+    expect(result.questions[0]).toMatchObject({ id: 1, text: 'Q9', priority: 1, point_id: 10, answer: null });
+    expect(result.questions.map((q) => q.text)).not.toContain('Q0');
   });
 
-  it('never links a question to a Confirmed point, so an answer cannot overwrite a fact', () => {
+  it('links every question to the point it sits on, including feature details', () => {
     const points = [
-      point({ category: 'feature', field: 'Features', value: 'Online payment', quote: 'modern website' }),
+      point({ category: 'feature', field: 'Features', value: 'Pay online', quote: 'pay online' }),
+      point({ category: 'feature', field: 'Payment method', value: '', label: 'Missing', quote: null, question: 'Which payment method?', priority: 1 }),
+      point({ category: 'feature', field: 'Order details', value: '', label: 'Missing', quote: null, question: 'What must a customer give when ordering a cake?', priority: 2 }),
+      point({ category: 'constraint', field: 'Design preference', value: 'Simple', label: 'Unclear', quote: 'simple', question: 'What does simple mean?', priority: 3 }),
+    ];
+    const result = checkReview(BAKERY, ai({ points }));
+    const linked = result.questions.map((q) => [q.text, result.points[q.point_id - 1].field]);
+    expect(linked).toEqual([
+      ['Which payment method?', 'Payment method'],
+      ['What must a customer give when ordering a cake?', 'Order details'],
+      ['What does simple mean?', 'Design preference'],
+    ]);
+  });
+
+  it('leaves a question on a Confirmed point unlinked, so an answer cannot overwrite a fact', () => {
+    const points = [point({ question: 'Which pages exactly?', priority: 1 })];
+    expect(checkReview(REQUEST, ai({ points })).questions[0]).toMatchObject({ text: 'Which pages exactly?', point_id: null });
+  });
+
+  it('sets the category of standard fields in code', () => {
+    const points = [
+      point({ category: 'constraint', field: 'Deadline', value: 'ASAP', label: 'Unclear', quote: 'ASAP' }),
+      point({ category: 'date', field: 'Content provider', value: 'Photos next week', label: 'Unclear', quote: 'next week' }),
       point({ category: 'feature', field: 'Payment method', value: '', label: 'Missing', quote: null }),
     ];
-    const questions = [
-      { text: 'Which payment method?', priority: 1, point: 2 },
-      { text: 'Which payment method again?', priority: 2, point: 1 },
-    ];
-    const result = checkReview(REQUEST, ai({ points, questions }));
-    expect(result.questions.map((q) => q.point_id)).toEqual([2, null]);
+    const result = checkReview(BAKERY, ai({ points }));
+    expect(result.points.slice(0, 3).map((p) => [p.field, p.category])).toEqual([
+      ['Deadline', 'date'],
+      ['Content provider', 'responsibility'],
+      ['Payment method', 'feature'],
+    ]);
+  });
+
+  it('adds an Unclear point for a listed vague word the AI missed, once', () => {
+    const points = [point({ category: 'constraint', field: 'Design preference', value: 'Modern', label: 'Unclear', quote: 'modern' })];
+    const result = checkReview(BAKERY, ai({ points }));
+    const vague = result.points.filter((p) => p.label === 'Unclear').map((p) => p.quote);
+    expect(vague).toEqual(['modern', 'simple', 'ASAP', 'next week', 'look nice']);
+    expect(result.points.find((p) => p.quote === 'simple')).toMatchObject({ field: 'Vague wording', label: 'Unclear' });
   });
 
   it('marks a quote joined with "..." as Needs review, even if both halves exist', () => {
@@ -111,6 +144,13 @@ describe('checkReview', () => {
     const brief = buildBrief(result.points);
     expect(brief).toContain('Features: Home page; Contact page');
     expect(brief).toContain('[ ] Home page\n[ ] Contact page');
+  });
+
+  it('keeps a page-limit conflict whose quotes are exact', () => {
+    const conflicts = [{ quote_a: 'one-page site', quote_b: 'blog page', question: 'One page, or a blog page too?' }];
+    expect(checkReview(BAKERY, ai({ conflicts })).conflicts).toEqual([
+      { id: 1, quote_a: 'one-page site', quote_b: 'blog page', question: 'One page, or a blog page too?' },
+    ]);
   });
 
   it('keeps conflicts only when both quotes are in the request', () => {

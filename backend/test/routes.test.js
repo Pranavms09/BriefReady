@@ -20,15 +20,10 @@ const REQUEST = 'Hi! Can you build us a modern website quickly? We need a home p
 const AI_REPLY = {
   points: [
     { category: 'deliverable', field: 'Pages/screens', value: 'Home, About, Contact', label: 'Confirmed', quote: 'a home page, about us and a contact page' },
-    { category: 'constraint', field: 'Design preference', value: 'modern', label: 'Unclear', quote: 'modern' },
-    { category: 'date', field: 'Deadline', value: 'quickly', label: 'Unclear', quote: 'quickly' },
+    { category: 'constraint', field: 'Design preference', value: 'modern', label: 'Unclear', quote: 'modern', question: 'What does modern mean to you?', priority: 2 },
+    { category: 'date', field: 'Deadline', value: 'quickly', label: 'Unclear', quote: 'quickly', question: 'What date do you need the site live?', priority: 1 },
     { category: 'constraint', field: 'Budget', value: '£2,000', label: 'Confirmed', quote: 'Budget is £2,000' },
     { category: 'responsibility', field: 'Content provider', value: '', label: 'Missing', quote: null },
-  ],
-  questions: [
-    { point: 2, text: 'What does modern mean to you?', priority: 2 },
-    { point: 3, text: 'What date do you need the site live?', priority: 1 },
-    { point: null, text: 'Is a blog part of this project?', priority: 3 },
   ],
   conflicts: [
     { quote_a: 'One page is enough', quote_b: 'we need a blog too', question: 'Is a blog part of this project?' },
@@ -129,7 +124,7 @@ describe('POST /api/analyse', () => {
     const pasted = 'We need a menu page.  Customers order cakes online.\r\nBudget is £1,500.';
     const quote = 'We need a menu page.  Customers order cakes online.\nBudget is £1,500.';
     const points = [{ category: 'feature', field: 'Features', value: 'Online orders', label: 'Confirmed', quote }];
-    generate.mockResolvedValue(JSON.stringify({ points, questions: [], conflicts: [] }));
+    generate.mockResolvedValue(JSON.stringify({ points, conflicts: [] }));
     const review = await (await call('POST', '/api/analyse', { text: pasted })).json();
 
     expect(review.request_text).toBe(quote);
@@ -169,7 +164,7 @@ describe('ownership', () => {
     await analyse('user-other');
     const { reviews } = await (await call('GET', '/api/reviews', undefined, 'user-list')).json();
     expect(reviews.map((r) => r.id)).toEqual([id]);
-    expect(reviews[0]).toMatchObject({ confirmed: 1, unclear: 2, needs_review: 1, open_questions: 3 });
+    expect(reviews[0]).toMatchObject({ confirmed: 1, unclear: 2, needs_review: 1, open_questions: 2 });
   });
 });
 

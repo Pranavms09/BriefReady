@@ -8,6 +8,9 @@ export const TBC = 'To be confirmed';
 export const CATEGORIES = ['goal', 'deliverable', 'feature', 'constraint', 'date', 'responsibility'];
 const AI_LABELS = ['Confirmed', 'Unclear', 'Missing'];
 
+// Named in the prompt. If the AI misses one, code adds an Unclear point with the exact words.
+export const VAGUE_WORDS = ['modern', 'simple', 'ASAP', 'next week', 'look nice'];
+
 // PRD §6: always checked. The AI is told to use these exact field names.
 export const STANDARD_FIELDS = [
   ['Goal', 'goal'],
@@ -22,6 +25,7 @@ export const STANDARD_FIELDS = [
 
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 const sameField = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const overlaps = (a, b) => a.includes(b) || b.includes(a);
 
 export function validateRequestText(text) {
   if (typeof text !== 'string') return "Paste the client's request as text.";
@@ -47,17 +51,16 @@ export function parseAiOutput(raw) {
   } catch {
     return null;
   }
-  if (!data || !Array.isArray(data.points) || !Array.isArray(data.questions) || !Array.isArray(data.conflicts)) {
+  if (!data || !Array.isArray(data.points) || !Array.isArray(data.conflicts)) {
     return null;
   }
+  const optional = (v, ok) => v === null || v === undefined || ok(v);
   const pointOk = (p) =>
     p && CATEGORIES.includes(p.category) && isText(p.field) && typeof p.value === 'string' &&
-    AI_LABELS.includes(p.label) && (p.quote === null || p.quote === undefined || typeof p.quote === 'string');
-  const questionOk = (q) =>
-    q && isText(q.text) && Number.isInteger(q.priority) &&
-    (q.point === null || q.point === undefined || Number.isInteger(q.point));
+    AI_LABELS.includes(p.label) && optional(p.quote, (v) => typeof v === 'string') &&
+    optional(p.question, (v) => typeof v === 'string') && optional(p.priority, Number.isInteger);
   const conflictOk = (c) => c && typeof c.quote_a === 'string' && typeof c.quote_b === 'string' && isText(c.question);
-  if (!data.points.every(pointOk) || !data.questions.every(questionOk) || !data.conflicts.every(conflictOk)) {
+  if (!data.points.every(pointOk) || !data.conflicts.every(conflictOk)) {
     return null;
   }
   return data;
@@ -66,9 +69,10 @@ export function parseAiOutput(raw) {
 // Turns parsed AI output into checked points, questions and conflicts.
 export function checkReview(requestText, ai) {
   const points = ai.points.map((p, i) => {
+    const standard = STANDARD_FIELDS.find(([field]) => sameField(field, p.field));
     const point = {
       id: i + 1,
-      category: p.category,
+      category: standard ? standard[1] : p.category,
       field: p.field.trim(),
       value: p.value.trim(),
       label: p.label,
@@ -84,6 +88,17 @@ export function checkReview(requestText, ai) {
     return point;
   });
 
+  for (const word of VAGUE_WORDS) {
+    const match = requestText.match(new RegExp(`\\b${word}\\b`, 'i'));
+    if (!match) continue;
+    const found = match[0].toLowerCase();
+    const covered = points.some((p) => p.label === 'Unclear' && overlaps(p.quote.toLowerCase(), found));
+    if (covered) continue;
+    points.push({
+      id: points.length + 1, category: 'constraint', field: 'Vague wording', value: match[0], label: 'Unclear', quote: match[0], source: 'request',
+    });
+  }
+
   for (const [field, category] of STANDARD_FIELDS) {
     if (!points.some((p) => sameField(p.field, field))) {
       points.push({
@@ -92,14 +107,15 @@ export function checkReview(requestText, ai) {
     }
   }
 
-  const aiPointCount = ai.points.length;
-  // Answering a question confirms its point, so never link one to an already Confirmed fact.
-  const linkable = (n) => Number.isInteger(n) && n >= 1 && n <= aiPointCount && points[n - 1].label !== 'Confirmed';
-  const questions = ai.questions
-    .map((q) => ({
-      point_id: linkable(q.point) ? q.point : null,
-      text: q.text.trim(),
-      priority: q.priority,
+  // Each question sits on the point it is about, so the link never depends on the AI counting.
+  // A Confirmed point keeps its question unlinked: answering must never overwrite a confirmed fact.
+  const questions = ai.points
+    .map((p, i) => ({ p, point: points[i] }))
+    .filter(({ p }) => isText(p.question))
+    .map(({ p, point }) => ({
+      point_id: point.label === 'Confirmed' ? null : point.id,
+      text: p.question.trim(),
+      priority: Number.isInteger(p.priority) ? p.priority : MAX_QUESTIONS + 1,
     }))
     .sort((a, b) => a.priority - b.priority)
     .slice(0, MAX_QUESTIONS)

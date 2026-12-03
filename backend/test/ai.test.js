@@ -31,9 +31,24 @@ describe('generate', () => {
     const prompt = JSON.parse(fetchMock.mock.calls[0][1].body).systemInstruction.parts[0].text;
     expect(prompt).toMatch(/One point per fact/);
     expect(prompt).toMatch(/Never use "\.\.\." and never join two pieces/);
-    expect(prompt).toMatch(/"modern", "simple", "ASAP", "next week" or "look nice"/);
-    expect(prompt).toMatch(/online payment needs a "Payment method" point\. Never assume the answer/);
-    expect(prompt).toMatch(/at most 8, short and plain, most important first/);
+    expect(prompt).toMatch(/"modern", "simple", "ASAP", "next week", "look nice"/);
+    expect(prompt).toMatch(/online payment needs a "Payment method" point/);
+    expect(prompt).toMatch(/Never assume the answer/);
+    expect(prompt).toMatch(/At most 8 questions in total/);
+    expect(prompt).toMatch(/ordering needs a point for the details a customer must give/);
+    expect(prompt).toMatch(/A date for sending content, photos or text is a "Content provider" point, not the "Deadline"/);
+  });
+
+  it('asks for conflicts first and puts each question on its point', async () => {
+    const fetchMock = reply(200, { candidates: [{ content: { parts: [{ text: '{}' }] } }] });
+    vi.stubGlobal('fetch', fetchMock);
+    await generate('x', env);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const schema = body.generationConfig.responseSchema;
+    expect(schema.propertyOrdering).toEqual(['conflicts', 'points']);
+    expect(schema.properties.questions).toBeUndefined();
+    expect(schema.properties.points.items.required).toEqual(expect.arrayContaining(['question', 'priority']));
+    expect(body.systemInstruction.parts[0].text).toMatch(/1\. Conflicts\. Compare every pair of statements/);
   });
 
   it('throws AiError on a provider error or empty reply', async () => {
