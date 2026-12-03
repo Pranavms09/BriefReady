@@ -26,6 +26,9 @@ const MESSAGES = {
   'auth/popup-blocked': 'Your browser blocked the Google sign-in window. Allow pop-ups and try again.',
   'auth/too-many-requests': 'Too many attempts. Wait a moment and try again.',
   'auth/network-request-failed': 'No connection. Check your internet and try again.',
+  'auth/configuration-not-found': 'Sign-in is not set up for this app yet. Turn on Authentication in the Firebase console.',
+  'auth/operation-not-allowed': 'This sign-in method is turned off. Turn it on in the Firebase console.',
+  'auth/unauthorized-domain': 'This domain is not allowed to sign in. Add it to Firebase Authorized domains.',
 };
 const showError = (err) => setStatus(status, `– ${MESSAGES[err.code] || 'Sign-in failed. Please try again.'}`, true);
 
