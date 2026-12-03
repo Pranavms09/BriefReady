@@ -1,16 +1,17 @@
 # BriefReady: Memory Index
 
 ## Purpose and state
-Turns a pasted client request into an editable brief that never presents an assumption as a fact. Hackathon project. Specs and Stitch designs done; no code yet. Status: [progress.md](progress.md).
+Turns a pasted client request into an editable brief that never presents an assumption as a fact. Hackathon project. App built (backend, frontend, tests); not yet deployed. Status: [progress.md](progress.md).
 
 ## Key decisions
 - Stack follows `CLAUDE.md`: one Cloudflare Worker (Hono, plain JS) serves `frontend/` as static assets and `/api/*`. D1 database. No CORS (same origin).
 - The brief is built by code from points, never written freely by the AI.
 - Exact quote match; an unmatched quote becomes "Needs review".
-- Auth: Firebase Authentication (Google + email/password), decided 2026-12-03. Replaces "no login"; PRD/TRD/SECURITY/DB-SCHEMA not yet updated.
-- AI: Google Gemini API, decided 2026-12-03. Keys added later.
+- Auth: Firebase Authentication (Google + email/password), decided 2026-12-03. Reviews scoped to `uid`.
+- AI: Google Gemini, model alias `gemini-flash-latest` in `vars.AI_MODEL`, decided 2026-12-03.
 - Visual design: Stitch project `2365053310651749076`, "Dossier" style (`docs/UI-UX.md` §2, §7).
 - Child rows keyed `(review_id, id)` so a review saves in one atomic D1 batch.
+- Firebase SDK loaded from gstatic CDN (no build step); CSP in `frontend/_headers` allows only its hosts.
 
 ## Critical constraints
 - Free plan: ~10 ms CPU per request, no in-memory state, ~100k requests/day.
@@ -20,6 +21,8 @@ Turns a pasted client request into an editable brief that never presents an assu
 - Claude never logs in or deploys; the user runs `wrangler login` and deploy.
 
 ## Pitfalls
+- Port 8787 may be taken locally; use `npx wrangler dev --port 8799`.
+- Route tests mock `auth.js` and `ai.js`; real token and Gemini calls are untested until keys exist.
 - A quote match proves the words exist, not that the AI understood them.
 - Curly vs straight quotes or whitespace differences can make valid quotes fail an exact match (open item).
 

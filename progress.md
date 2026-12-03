@@ -1,28 +1,33 @@
 # BriefReady: Progress
 
 ## Current objective
-Designs done in Stitch. Next: update specs for Firebase auth and Gemini, then milestone 1.
+Add keys, deploy, and run one real end-to-end analysis.
 
 ## Completed
-- Product, technical, UI, schema, security and design specs.
-- Specs aligned to the Cloudflare stack (Workers + Hono + D1) and moved into `docs/`.
-- Stitch designs: landing (6 sections), sign in, dashboard, new analysis, review Points/Questions/Brief. Mobile Points generation timed out; check Stitch, regenerate if missing.
+- Specs aligned to Cloudflare (Workers + Hono + D1), Firebase Auth and Gemini.
+- Stitch designs (project `2365053310651749076`).
+- Backend: auth, analyse, reviews list, point edit, answer and update, brief save/rebuild, delete, daily cleanup.
+- Frontend: landing (6 sections), sign in / create account, dashboard, new analysis, review (Points, Questions, Brief).
 
 ## Implementation status
-No application code yet.
+All milestones in `docs/DESIGN.md` §3 built except deploy. Keys not added.
 
-## Verified test results
-None (no code).
+## Verified test results (2026-12-03)
+- `npm test`: 32 passed (checks, ai, routes on local D1 with mocked auth and AI).
+- `wrangler deploy --dry-run`: bindings valid.
+- `wrangler dev`: pages 200, `/api/reviews` 401 without token, HTML 404, CSP headers present.
+- Browser (Playwright): landing desktop and 360px, sign-in, review tabs (mocked Firebase and API) render with no console errors and no horizontal scroll.
 
-## Blockers and open items
-- Specs still say "no login" and a generic AI provider. Update PRD, TRD, SECURITY, DB-SCHEMA (user_id on reviews, Firebase ID-token check in the Worker) for Firebase auth and Gemini.
-- Gemini model not chosen. Firebase and Gemini keys not added yet.
-- Review Points design shows the conflict card before Needs review; spec order is Needs review first. Follow the spec when building.
-- Official build window, submission stages, Round 1 declaration of improvements.
-- Team roles.
-- Exact quote match fails on curly quotes or whitespace differences. Decide whether to normalise both sides before matching.
+## Not yet verified
+- Real Firebase sign-in and ID-token verification (needs a Firebase project).
+- Real Gemini replies and prompt quality (needs `GEMINI_API_KEY`).
+
+## Open items
+- Exact quote match fails on curly quotes or whitespace differences.
+- Official build window, Round 1 declaration of improvements, team roles.
 
 ## Next actions
-1. Update specs for Firebase auth and Gemini.
-2. Build milestone 1 inside the build window; check `npm run dev` and `/health`.
-3. Milestone 2: `ai.js`, `checks.js` and their vitest tests.
+1. Fill `FIREBASE_*` vars, enable Google and Email/Password sign-in.
+2. Add `GEMINI_API_KEY` to `.dev.vars`; test with real requests.
+3. User deploys (steps in `docs/TRD.md` §12) and adds the domain to Firebase Authorized domains.
+4. Tick `docs/SECURITY.md` §7 on the deployed site.

@@ -9,7 +9,7 @@ Freelancers and small teams get project requests by chat or email. Pages, featur
 | Freelancer | Find gaps before quoting or starting |
 | Small team lead | Share a clear brief and checklist with the team |
 
-The client does not log in. The user copies questions and sends them.
+Users sign in (Firebase: Google or email and password) and see only their own reviews. The client does not log in. The user copies questions and sends them.
 
 ## 3. Goal
 Turn one pasted request into an editable brief that never presents an assumption as a fact.
@@ -17,6 +17,7 @@ Turn one pasted request into an editable brief that never presents an assumption
 ## 4. Core features (must have)
 | ID | Feature | Done when |
 |---|---|---|
+| F0 | Sign in and list own reviews | Signed-out users are sent to sign in; no one sees another user's reviews |
 | F1 | Paste one request (20 to 5000 characters) | Empty, short or long input shows a clear error |
 | F2 | Show original text beside the review | Original is never changed |
 | F3 | Extract deliverables, features, constraints, dates, responsibilities | Only stated items appear as Confirmed |
@@ -37,10 +38,10 @@ Turn one pasted request into an editable brief that never presents an assumption
 Always check: goal, pages/screens, features, content provider, design preference, deadline, budget, definition of done.
 
 ## 7. Out of scope
-Integrations, sending email, payments, team accounts, file uploads, multiple requests merged into one.
+Integrations, sending email, payments, shared team accounts, file uploads, multiple requests merged into one.
 
 ## 8. User flow
-Paste > Analyse > Review labels > Answer questions (optional) > Edit brief > Copy.
+Landing > Sign in > Paste > Analyse > Review labels > Answer questions (optional) > Edit brief > Copy. Reviews are listed on the dashboard for 7 days.
 
 ## 9. Success checks
 - Example "Build a modern website quickly" gives no invented page count, date or feature.
@@ -50,4 +51,4 @@ Paste > Analyse > Review labels > Answer questions (optional) > Edit brief > Cop
 These are targets to test, not proven results.
 
 ## 10. Build order
-F1 to F8, then I1, I2, I3.
+F0 to F8, then I1, I2, I3. Analysis uses Google Gemini.

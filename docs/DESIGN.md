@@ -5,11 +5,12 @@ Read with PRD.md, TRD.md, UI-UX.md, DB-SCHEMA.md, SECURITY.md and `../architectu
 ## 1. Modules
 | Module | Owns |
 |---|---|
-| `backend/src/index.js` | Hono app, routes, input limits, rate limit, error handler, `/health`, cron handler |
-| `backend/src/ai.js` | Prompt, AI `fetch`, JSON parse, one retry |
+| `backend/src/index.js` | Hono app, auth middleware, routes, input limits, rate limit, error handler, `/health`, cron |
+| `backend/src/auth.js` | Firebase ID token verification |
+| `backend/src/ai.js` | Gemini prompt, response schema, `fetch` with timeout |
 | `backend/src/checks.js` | Output validation, quote checks, question cap, brief and checklist builder (pure functions) |
 | `backend/src/db.js` | D1 reads and batched writes |
-| `frontend/app.js` | Calls `/api/*`, renders tabs with `textContent`, copy buttons |
+| `frontend/js/*.js` | One script per page plus shared `firebase`, `api`, `ui`, `shell` modules; `textContent` only |
 
 ## 2. Key decisions
 | Decision | Reason | Trade-off |
@@ -20,7 +21,8 @@ Read with PRD.md, TRD.md, UI-UX.md, DB-SCHEMA.md, SECURITY.md and `../architectu
 | D1 | Managed SQLite, survives restarts | Batches instead of transactions |
 | Code builds the brief | Stops free invention at that step | Plainer wording |
 | Exact quote match | Simple and testable | Small AI copy errors become Needs review |
-| No login | Keeps scope small | ID holder has access |
+| Firebase Auth | Real accounts, Google sign-in, no password storage | Depends on Firebase; CSP must allow its hosts |
+| Gemini with response schema | JSON shape enforced by the provider | Model alias can change behaviour |
 
 ## 3. Milestones (inside the official build window only)
 | Step | Work | Check |
@@ -39,5 +41,4 @@ Build one milestone at a time, in the simplest way. Run it, show how to test it,
 ## 5. Open items
 - Official build window and submission stages
 - Whether the "three improvements" must be declared in Round 1
-- AI provider and model
 - Team roles

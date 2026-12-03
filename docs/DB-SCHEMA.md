@@ -1,7 +1,7 @@
 # BriefReady: Database Schema (Cloudflare D1)
 
 ## Relations
-One review has many points, questions and conflicts. A question may link to one point in the same review.
+Each review belongs to one Firebase user (`user_id` = uid). One review has many points, questions and conflicts. A question may link to one point in the same review.
 
 Child rows use a composite key `(review_id, id)`, with `id` numbered 1..n per review. This lets the whole review be saved in one `env.DB.batch([...])` without reading back generated IDs. D1 has no interactive transactions, and a batch is atomic.
 
@@ -9,6 +9,7 @@ Child rows use a composite key `(review_id, id)`, with `id` numbered 1..n per re
 ```sql
 CREATE TABLE IF NOT EXISTS reviews (
     id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
     request_text TEXT NOT NULL,
     brief TEXT NOT NULL DEFAULT '',
     brief_edited INTEGER NOT NULL DEFAULT 0,
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS conflicts (
     PRIMARY KEY (review_id, id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_reviews_user ON reviews(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_reviews_created ON reviews(created_at);
 ```
 The composite primary keys already index `review_id`.
@@ -59,5 +61,6 @@ The composite primary keys already index `review_id`.
 - `questions.point_id` refers to `points.id` in the same review. Code checks it exists. There is no FK because points are only deleted with their review.
 - Use `env.DB.prepare(sql).bind(...)` for every query. Never build SQL from strings.
 - A manual edit sets source `user_edit`. It is shown as "edited by you".
+- Every review query filters by `user_id` and hides rows older than 7 days.
 - The daily cron deletes reviews older than 7 days: `DELETE FROM reviews WHERE created_at < datetime('now', '-7 days')`.
 - Apply the schema with `wrangler d1 execute briefready --file=backend/schema.sql`, with `--local` for development and `--remote` for production.

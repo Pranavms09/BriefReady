@@ -10,24 +10,24 @@ Client requests may contain names, contacts or business secrets.
 ## 2. Threats and fixes
 | Threat | Fix |
 |---|---|
-| API key leaks | `AI_API_KEY` in `.dev.vars` locally (git-ignored) and `wrangler secret put` in production. Never in code, `wrangler.jsonc` or the frontend |
+| API key leaks | `GEMINI_API_KEY` in `.dev.vars` locally (git-ignored) and `wrangler secret put` in production. Never in code, `wrangler.jsonc` or the frontend |
 | Script injection (XSS) | Use `textContent`, never `innerHTML`, for user or AI text |
 | SQL injection | `prepare(...).bind(...)` only |
 | Prompt injection | Send request as data, validate output, give the AI no tools |
-| Guessing review links | Random 128-bit IDs |
-| Seeing another user's data | No list-all endpoint; point and question changes need the review's token |
-| Spam and API cost | Rate limit binding (10 per minute per IP), 5000 character limit, spending cap at provider |
+| Guessing review links | Random 128-bit IDs, and every query also checks `user_id` |
+| Seeing another user's data | Firebase ID token verified on every `/api/*` call (RS256, Google keys, issuer and audience = project id); reviews scoped to `uid`; other users get 404 |
+| Forged or expired tokens | `jose.jwtVerify` checks signature, `exp`, `iss`, `aud`, `auth_time`; missing project id rejects all |
+| Open redirect after sign-in | `next` accepted only if it starts with `/` and not `//` |
+| Spam and API cost | Rate limit binding (10 per minute per user), 5000 character limit, spending cap at provider |
 | Huge bodies | Hono `bodyLimit` at 32 KB, returns 413 |
 | Error leaks | `app.onError` returns generic messages, no stack traces |
 | Cross-origin calls | Frontend and API share one origin. No CORS middleware; never `Access-Control-Allow-Origin: *` |
 
 ## 3. Access control
-There are no logins. The review ID acts as a secret token.
-For PATCH point and answer question, require header `X-Review-Id` and look the item up by `(review_id, id)`. Return 404 if not found.
-Anyone holding the ID can access that review. State this as a known limitation.
+Users sign in with Firebase Authentication. The Worker verifies the ID token and uses its `uid`. A review is visible only to the user who created it; child items are looked up by `(review_id, id)` after the ownership check. The Firebase web config (`/api/config`) is public by design; restrict the API key to the deployed domains in Google Cloud.
 
 ## 4. Headers and transport
-HTTPS is automatic on Cloudflare. Set `Content-Security-Policy: default-src 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`:
+HTTPS is automatic on Cloudflare. CSP is `default-src 'self'` plus only what Firebase sign-in needs (`www.gstatic.com`, `apis.google.com` scripts; Identity Toolkit and Secure Token connections; `*.firebaseapp.com` frames). Fonts and images are self-hosted. Also `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`:
 - API responses: Hono `secureHeaders`
 - Static files: `frontend/_headers`
 
@@ -43,7 +43,9 @@ List AI tools, models, libraries, reused code and AI assistance in the README.
 ## 7. Before submitting
 - [ ] No keys in git history; `.dev.vars` git-ignored
 - [ ] `<script>` in input shows as plain text
-- [ ] Wrong review ID returns 404
+- [ ] Wrong review ID or another user's review returns 404
+- [ ] Requests without a valid ID token return 401
 - [ ] Delete removes all related rows
 - [ ] 11th analysis within a minute returns 429
+- [ ] Deployed domain added to Firebase Authorized domains
 - [ ] Deployed responses carry the security headers
