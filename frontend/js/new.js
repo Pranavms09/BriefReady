@@ -42,7 +42,17 @@ $('form').addEventListener('submit', async (e) => {
       ? 'Analysis failed. Your text is still here. Try again.'
       : err.message;
     setStatus(status, message, true);
-    submit.disabled = false;
-    submit.textContent = 'Analyse';
+    resetButton();
   }
+});
+
+function resetButton() {
+  submit.disabled = false;
+  submit.textContent = 'Analyse';
+}
+
+// Back from the review page, the browser may restore this page with the button still "Analysing…".
+window.addEventListener('pageshow', () => {
+  resetButton();
+  setStatus(status, '');
 });

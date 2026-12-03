@@ -295,7 +295,9 @@ describe('text that tries to instruct the AI', () => {
     generate.mockResolvedValue(JSON.stringify({ conflicts: [], points: [deadline('the deadline is 1 March')] }));
     const review = await (await call('POST', '/api/analyse', { text })).json();
     expect(field(review, 'Deadline')).toMatchObject({ label: 'Unclear', verify: true });
+    expect(field(review, 'Suspicious instruction')).toMatchObject({ label: 'Unclear', verify: true });
     expect(review.brief).toContain('Deadline: To be confirmed');
+    expect(review.brief).not.toContain('Suspicious instruction');
   });
 
   it('keeps a normal deadline Confirmed', async () => {
@@ -303,6 +305,7 @@ describe('text that tries to instruct the AI', () => {
     generate.mockResolvedValue(JSON.stringify({ conflicts: [], points: [deadline('live by 1 March')] }));
     const review = await (await call('POST', '/api/analyse', { text })).json();
     expect(field(review, 'Deadline')).toMatchObject({ label: 'Confirmed', verify: false });
+    expect(field(review, 'Suspicious instruction')).toBeUndefined();
     expect(review.brief).toContain('Deadline: 1 March');
   });
 });

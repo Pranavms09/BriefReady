@@ -70,6 +70,7 @@ Errors: `{"error": "message"}` with 400, 401 (no or bad token), 404 (missing, ex
 - Work order: conflicts (every pair of page, scope, date and budget statements), vague words, feature details, points, questions. The schema puts `conflicts` before `points`.
 - A separate Unclear point for every vague word (`VAGUE_WORDS`), under the field it describes. A date for sending content is a Content provider point, not the Deadline.
 - A separate Missing point, named after the detail, for each undecided feature detail (online payment → "Payment method"; ordering → what the customer must give). Never assume answers.
+- A content date is a "Content due" point; "Content provider" is only who provides it. Missing detail points get clear names ("Enquiry form fields", "Cake order details").
 - Two facts in one sentence are two points: the clear fact Confirmed (quote and value without the vague words), the vague words Unclear.
 - The Goal quote is the shortest phrase naming the project; never reused for pages or features.
 - At least one point for each standard field: Goal, Pages/screens, Features, Content provider, Design preference, Deadline, Budget, Definition of done.
@@ -85,8 +86,8 @@ Before analysis and storage, `normalizeRequestText()` turns `\r\n` into `\n` and
 3a. A Confirmed point whose quote sits in a sentence with undecided wording (`isUndecided`: "not fixed", "not sure", "decide later", TBD) becomes Unclear.
 3b. A Confirmed or Unclear point whose quote overlaps a kept conflict quote becomes Unclear with `conflict_id` set (locked).
 3c. A `VAGUE_WORDS` entry found in the request with no Unclear point quoting it gets an Unclear "Vague wording" point with the exact words. It shows in the review only, never in the brief.
-3d. A page or feature point whose quote repeats the Goal quote (either contains the other) becomes Missing.
-3e. A Confirmed point in a sentence that tries to instruct the AI (`triesToInstruct`) becomes Unclear; responses mark it `verify: true` and the UI asks the user to check it.
+3d. A page or feature point whose quote repeats the Goal quote (either contains the other) and names the whole project (website, site, app, store, shop; no "page") becomes Missing.
+3e. A Confirmed point in a sentence that tries to instruct the AI (`triesToInstruct`) becomes Unclear; responses mark it `verify: true` and the UI asks the user to check it. Each such sentence also becomes an Unclear "Suspicious instruction" point quoting it (review only, not in the brief).
 4. Any standard field the AI left out is added as Missing.
 5. Conflicts kept only if both quotes are found. Questions sorted by priority (unranked last), max 8; a question on a Confirmed point stays unlinked (an answer must never overwrite a confirmed fact).
 

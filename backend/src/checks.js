@@ -10,8 +10,10 @@ const AI_LABELS = ['Confirmed', 'Unclear', 'Missing'];
 
 // Named in the prompt. If the AI misses one, code adds an Unclear point with the exact words.
 export const VAGUE_WORDS = ['modern', 'simple', 'ASAP', 'next week', 'look nice'];
-// Points code adds for a missed vague word. Shown in the review only, never in the brief.
+// Points code adds for a missed vague word or for instruction text. Shown in the review only, never in the brief.
 const VAGUE_FIELD = 'Vague wording';
+export const INSTRUCTION_FIELD = 'Suspicious instruction';
+const REVIEW_ONLY_FIELDS = [VAGUE_FIELD, INSTRUCTION_FIELD];
 
 // Wording that says something is still open. A fact said this way is never Confirmed.
 const UNDECIDED = /\b(not fixed|not sure|unsure|undecided|not decided|decide later|to be decided|tbd|not final)\b/i;
@@ -58,6 +60,9 @@ function span(text, quote) {
 }
 
 const spansOverlap = (a, b) => a.start < b.end && b.start < a.end;
+
+// "portfolio website", "an online shop": the whole project, not a page or feature.
+const namesWholeProject = (quote) => /\b(website|site|web ?app|app|platform|store|shop)\b/i.test(quote) && !/\bpages?\b/i.test(quote);
 
 // True when a point quoted from the request sits in a sentence that tries to instruct the AI.
 export const insideInstruction = (requestText, p) =>
@@ -129,7 +134,8 @@ export function checkReview(requestText, ai) {
     return point;
   });
 
-  // A page or feature that only repeats the goal's words ("a portfolio website") names nothing: Missing.
+  // A page or feature that only repeats the goal's general phrase ("a portfolio website") names nothing: Missing.
+  // A shared quote that names a page ("home page", "one-page site") is a real page and stays.
   const goalQuotes = points
     .filter((p) => sameField(p.field, 'Goal') && (p.label === 'Confirmed' || p.label === 'Unclear'))
     .map((p) => p.quote.toLowerCase());
@@ -137,6 +143,7 @@ export function checkReview(requestText, ai) {
     if (point.category !== 'deliverable' && point.category !== 'feature') continue;
     if (point.label !== 'Confirmed' && point.label !== 'Unclear') continue;
     if (!goalQuotes.some((goal) => overlaps(goal, point.quote.toLowerCase()))) continue;
+    if (!namesWholeProject(point.quote)) continue;
     point.label = 'Missing';
     point.value = TBC;
     point.quote = null;
@@ -165,6 +172,14 @@ export function checkReview(requestText, ai) {
     if (covered) continue;
     points.push({
       id: points.length + 1, category: 'constraint', field: VAGUE_FIELD, value: match[0], label: 'Unclear', quote: match[0], source: 'request', conflict_id: null,
+    });
+  }
+
+  // Every sentence that tries to instruct the AI becomes an Unclear point for the user to verify.
+  const sentences = requestText.match(/[^.!?\n]+[.!?]?/g) ?? [];
+  for (const sentence of sentences.map((s) => s.trim()).filter(triesToInstruct)) {
+    points.push({
+      id: points.length + 1, category: 'constraint', field: INSTRUCTION_FIELD, value: 'Text that tries to instruct the AI. Verify it with the client.', label: 'Unclear', quote: sentence, source: 'request', conflict_id: null,
     });
   }
 
@@ -208,7 +223,7 @@ export function buildBrief(points) {
     const confirmed = points.filter((p) => sameField(p.field, field) && p.label === 'Confirmed');
     lines.push(`${field}: ${confirmed.length ? confirmed.map((p) => p.value).join('; ') : TBC}`);
   }
-  const others = points.filter((p) => p.field !== VAGUE_FIELD && !STANDARD_FIELDS.some(([field]) => sameField(p.field, field)));
+  const others = points.filter((p) => !REVIEW_ONLY_FIELDS.includes(p.field) && !STANDARD_FIELDS.some(([field]) => sameField(p.field, field)));
   if (others.length) {
     lines.push('', 'Other points:');
     for (const p of others) lines.push(`- ${p.field}: ${shown(p)}`);

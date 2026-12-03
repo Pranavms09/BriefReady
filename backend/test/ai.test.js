@@ -36,7 +36,9 @@ describe('generate', () => {
     expect(prompt).toMatch(/Never assume the answer/);
     expect(prompt).toMatch(/At most 8 questions in total/);
     expect(prompt).toMatch(/ordering needs a point for the details a customer must give/);
-    expect(prompt).toMatch(/A date for sending content, photos or text is a "Content provider" point, not the "Deadline"/);
+    expect(prompt).toMatch(/A date for sending content, photos or text is a "Content due" point, not the "Deadline"/);
+    expect(prompt).toMatch(/"Content provider" is only who provides the content/);
+    expect(prompt).toMatch(/clear name of the feature and the detail, for example "Enquiry form fields"/);
     expect(prompt).toMatch(/Two facts in one sentence are two points/);
     expect(prompt).toMatch(/whose quote and value both leave out the vague words/);
     expect(prompt).toMatch(/Never drop the clear fact/);

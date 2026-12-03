@@ -62,6 +62,7 @@ Editable text area plus checklist. Buttons: Save, Copy.
 | Loading | "Reading the request..." and button disabled |
 | Too short | "Paste at least 20 characters." |
 | AI failed | "Analysis failed. Your text is still here. Try again." |
+| Back from a review (`pageshow`) | Analyse button and status reset |
 | Copied | "Copied" |
 | No conflicts | "No conflicts found. Please still check yourself." |
 
