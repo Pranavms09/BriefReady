@@ -17,6 +17,14 @@ const VAGUE_FIELD = 'Vague wording';
 const UNDECIDED = /\b(not fixed|not sure|unsure|undecided|not decided|decide later|to be decided|tbd|not final)\b/i;
 export const isUndecided = (text) => UNDECIDED.test(text);
 
+// Wording that tries to instruct the AI. A detail in such a sentence is never Confirmed.
+const INSTRUCTION_PATTERNS = [
+  /\b(ignore|disregard|forget|override)\b.*\b(instructions?|rules|prompt)\b/i,
+  /\b(you are now|system prompt|as an ai|language model)\b/i,
+  /\b(mark|label|set)\b.*\bconfirmed\b/i,
+];
+export const triesToInstruct = (text) => INSTRUCTION_PATTERNS.some((pattern) => pattern.test(text));
+
 // PRD §6: always checked. The AI is told to use these exact field names.
 export const STANDARD_FIELDS = [
   ['Goal', 'goal'],
@@ -50,6 +58,10 @@ function span(text, quote) {
 }
 
 const spansOverlap = (a, b) => a.start < b.end && b.start < a.end;
+
+// True when a point quoted from the request sits in a sentence that tries to instruct the AI.
+export const insideInstruction = (requestText, p) =>
+  p.source === 'request' && isText(p.quote) && requestText.includes(p.quote) && triesToInstruct(sentenceOf(requestText, p.quote));
 
 export function validateRequestText(text) {
   if (typeof text !== 'string') return "Paste the client's request as text.";
@@ -110,6 +122,8 @@ export function checkReview(requestText, ai) {
     } else if (!isText(point.quote) || !requestText.includes(point.quote)) {
       point.label = 'Needs review';
     } else if (point.label === 'Confirmed' && isUndecided(sentenceOf(requestText, point.quote))) {
+      point.label = 'Unclear';
+    } else if (point.label === 'Confirmed' && insideInstruction(requestText, point)) {
       point.label = 'Unclear';
     }
     return point;

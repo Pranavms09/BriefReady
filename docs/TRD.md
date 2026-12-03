@@ -79,13 +79,14 @@ Errors: `{"error": "message"}` with 400, 401 (no or bad token), 404 (missing, ex
 ## 7. Checks in code (`checks.js`)
 Before analysis and storage, `normalizeRequestText()` turns `\r\n` into `\n` and non-breaking or other Unicode spaces into plain spaces. Pasted email text otherwise breaks exact multi-sentence quotes. The quote check stays exact.
 
-1. Shape and labels valid, or retry once, then 502.
+1. Shape and labels valid. Failures are typed (`AiError`: config, timeout, network, http, empty, bad_output). Only temporary ones (timeout, network, bad output, HTTP 429/500/502/503/504) are retried, once, after 1 s; then 502. Each failure logs type, status and Gemini's error code only.
 2. Confirmed/Unclear quote must be non-empty and `requestText.includes(quote)`; otherwise "Needs review".
 3. Missing points get value "To be confirmed" and no quote. Standard fields get their category from `STANDARD_FIELDS`, not the AI.
 3a. A Confirmed point whose quote sits in a sentence with undecided wording (`isUndecided`: "not fixed", "not sure", "decide later", TBD) becomes Unclear.
 3b. A Confirmed or Unclear point whose quote overlaps a kept conflict quote becomes Unclear with `conflict_id` set (locked).
 3c. A `VAGUE_WORDS` entry found in the request with no Unclear point quoting it gets an Unclear "Vague wording" point with the exact words. It shows in the review only, never in the brief.
 3d. A page or feature point whose quote repeats the Goal quote (either contains the other) becomes Missing.
+3e. A Confirmed point in a sentence that tries to instruct the AI (`triesToInstruct`) becomes Unclear; responses mark it `verify: true` and the UI asks the user to check it.
 4. Any standard field the AI left out is added as Missing.
 5. Conflicts kept only if both quotes are found. Questions sorted by priority (unranked last), max 8; a question on a Confirmed point stays unlinked (an answer must never overwrite a confirmed fact).
 

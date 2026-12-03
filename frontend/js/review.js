@@ -112,6 +112,7 @@ async function save(method, suffix, body, message) {
 // ---------- Points tab ----------
 
 function sourceNote(p) {
+  if (p.verify) return [h('span', { class: 'tag' }, 'Verify: this is inside text that tries to instruct the AI'), h('p', { class: 'quote' }, p.quote)];
   if (p.conflict_id !== null) return [h('span', { class: 'tag' }, 'In a conflict: resolve it first'), h('p', { class: 'quote' }, p.quote)];
   if (p.source === 'client_reply') return [h('span', { class: 'tag' }, 'from client reply'), h('p', { class: 'quote' }, p.quote)];
   if (p.source === 'user_edit') return [h('span', { class: 'tag' }, 'edited by you')];

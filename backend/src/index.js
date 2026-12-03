@@ -3,12 +3,15 @@ import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { generate, AiError } from './ai.js';
 import { verifyIdToken } from './auth.js';
-import { validateRequestText, normalizeRequestText, parseAiOutput, checkReview, buildBrief, isUndecided } from './checks.js';
+import {
+  validateRequestText, normalizeRequestText, parseAiOutput, checkReview, buildBrief, isUndecided, insideInstruction,
+} from './checks.js';
 import * as db from './db.js';
 
 const MAX_VALUE = 500;
 const MAX_ANSWER = 2000;
 const MAX_BRIEF = 20_000;
+const RETRY_DELAY_MS = 1000;
 
 export const app = new Hono();
 
@@ -63,8 +66,10 @@ const readBody = async (c) => {
   return body && typeof body === 'object' ? body : {};
 };
 
+// verify: the point sits in text that tries to instruct the AI, so the user must check it.
 const present = (review) => ({
   ...review,
+  points: review.points.map((p) => ({ ...p, verify: insideInstruction(review.request_text, p) })),
   brief_stale: review.brief_edited && review.brief !== buildBrief(review.points),
 });
 
@@ -75,6 +80,27 @@ async function saveChanges(c, review, statements) {
   if (!review.brief_edited) statements.push(db.setBriefStmt(c.env.DB, review.id, buildBrief(review.points), false));
   await c.env.DB.batch(statements);
   return c.json(present(await db.loadReview(c.env.DB, review.id, c.get('uid'))));
+}
+
+// Calls the AI and parses its reply. Retries once, after a pause, only for temporary failures.
+// Logs only the failure type and status: never the request text or the API key.
+async function analyse(requestText, env) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let failure;
+    try {
+      const ai = parseAiOutput(await generate(requestText, env));
+      if (ai) return ai;
+      failure = new AiError('bad_output');
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      failure = err;
+    }
+    const { kind, status, reason, temporary } = failure;
+    console.error('AI call failed', JSON.stringify({ attempt, kind, status, reason, temporary }));
+    if (!temporary) return null;
+    if (attempt === 1) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+  }
+  return null;
 }
 
 const loadOwned = (c) => db.loadReview(c.env.DB, c.req.param('id'), c.get('uid'));
@@ -89,15 +115,7 @@ api.post('/analyse', async (c) => {
   if (!success) return c.json({ error: 'Too many analyses. Wait a minute and try again.' }, 429);
 
   const requestText = normalizeRequestText(body.text);
-  let ai = null;
-  for (let attempt = 0; attempt < 2 && !ai; attempt++) {
-    try {
-      ai = parseAiOutput(await generate(requestText, c.env));
-    } catch (err) {
-      if (!(err instanceof AiError)) throw err;
-      console.error('AI call failed:', err.message);
-    }
-  }
+  const ai = await analyse(requestText, c.env);
   if (!ai) return c.json({ error: 'Analysis failed. Your text is still here. Try again.' }, 502);
 
   const checked = checkReview(requestText, ai);

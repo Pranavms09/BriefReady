@@ -4,7 +4,7 @@
 Client requests may contain names, contacts or business secrets.
 - Warn the user before analysis that text goes to an AI service.
 - Keep reviews 7 days at most (daily cron cleanup). Offer Delete.
-- Never log request text or answers (no `console.log` of bodies; Workers logs are stored).
+- Never log request text or answers (no `console.log` of bodies; Workers logs are stored). AI failures log only `{attempt, kind, status, reason, temporary}`; never the request, the provider's message or the key.
 - Check the AI provider's data policy and state it in the README.
 
 ## 2. Threats and fixes
@@ -13,7 +13,7 @@ Client requests may contain names, contacts or business secrets.
 | API key leaks | `GEMINI_API_KEY` in `.dev.vars` locally (git-ignored) and `wrangler secret put` in production. Never in code, `wrangler.jsonc` or the frontend |
 | Script injection (XSS) | Use `textContent`, never `innerHTML`, for user or AI text |
 | SQL injection | `prepare(...).bind(...)` only |
-| Prompt injection | Send request as data, validate output, give the AI no tools |
+| Prompt injection | Send request as data, validate output, give the AI no tools. Code labels any detail in a sentence that tries to instruct the AI (`triesToInstruct`) Unclear and flags it `verify` for the user |
 | Guessing review links | Random 128-bit IDs, and every query also checks `user_id` |
 | Seeing another user's data | Firebase ID token verified on every `/api/*` call (RS256, Google keys, issuer and audience = project id); reviews scoped to `uid`; other users get 404 |
 | Forged or expired tokens | `jose.jwtVerify` checks signature, `exp`, `iss`, `aud`, `auth_time`; missing project id rejects all |
