@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BriefReady · Know what the client actually asked for</title>
+  <meta name="description" content="Paste a client request. See what is confirmed, what is vague and what is missing, each point tied to the client's own words.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="topbar-inner">
+      <a class="wordmark" href="/">BriefReady</a>
+      <nav class="nav" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#proof">Example</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+      <div class="topbar-actions">
+        <a href="/signin">Sign in</a>
+        <a class="btn btn-outline" href="/signin?mode=signup">Get started</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. Hero: centered low over a full-bleed photo -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-inner">
+        <p class="label">For freelancers and small teams</p>
+        <h1 class="display" id="hero-title">Know what the client actually asked for.</h1>
+        <p class="lead">Paste a request. See what is confirmed, what is vague and what is missing — each point tied to the client's own words.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/new">Analyse a request</a>
+          <a class="link" href="#proof">See a worked example →</a>
+        </div>
+        <p class="tag">Sign in with Google · Reviews deleted after 7 days</p>
+      </div>
+    </section>
+
+    <!-- 2. The problem -->
+    <section class="section problem" aria-labelledby="problem-title">
+      <div class="section-head">
+        <p class="label">01 — The problem</p>
+        <h2 class="h1" id="problem-title">Most briefs arrive as one sentence.</h2>
+      </div>
+      <p class="card problem-card">
+        Hi! Can you build us a <mark>modern</mark> website <mark>quickly</mark>? <mark>Something simple</mark>, we'll send <mark>content later</mark>.
+      </p>
+      <ul class="annotations" aria-label="What is missing">
+        <li><b>modern</b> → no reference given</li>
+        <li><b>quickly</b> → no date</li>
+        <li><b>simple</b> → no page list</li>
+        <li><b>content later</b> → who, and when?</li>
+      </ul>
+      <p class="muted">Guessing fills the gaps. Different guesses become different expectations.</p>
+    </section>
+
+    <!-- 3. How it works: off-grid editorial list with layered photos -->
+    <section class="section how" id="how" aria-labelledby="how-title">
+      <div>
+        <p class="label">02 — How it works</p>
+        <h2 class="h1" id="how-title">Four steps.<br>Nothing invented.</h2>
+        <ol class="steps">
+          <li><span class="idx">01</span><h3>Paste</h3><p class="muted">Drop in the client's message, 20 to 5000 characters.</p></li>
+          <li><span class="idx">02</span><h3>Analyse</h3><p class="muted">Gemini reads it as data. Every point needs a quote from the request.</p></li>
+          <li><span class="idx">03</span><h3>Review</h3><p class="muted">Points are labelled Confirmed, Unclear, Missing or Needs review.</p></li>
+          <li><span class="idx">04</span><h3>Copy</h3><p class="muted">Send up to 8 short questions. Copy the brief when it is clear.</p></li>
+        </ol>
+        <a class="link" href="/new?example=1">Try the example request →</a>
+      </div>
+      <div class="frames" aria-hidden="true">
+        <div class="frame frame-a"><img src="/img/highlight.jpg" alt="" loading="lazy" width="1600" height="1194"></div>
+        <div class="frame frame-b"><img src="/img/laptop.jpg" alt="" loading="lazy" width="1600" height="1194"></div>
+      </div>
+    </section>
+
+    <!-- 4. Proof check: dark band, product panel stack, side rail -->
+    <div class="proof-band" id="proof">
+      <section class="section proof" aria-labelledby="proof-title">
+        <div class="panel-stack" aria-label="Example review">
+          <div class="card panel-back">
+            <p class="label">Original request</p>
+            <p>Hi! Can you build us a <mark>modern</mark> website quickly? We need <mark class="is-active">a home page, about us and a contact page</mark>. Budget is flexible.</p>
+          </div>
+          <div class="panel-front">
+            <article class="card point is-selected">
+              <div class="point-top"><span class="tag">Pages</span><span class="badge b-confirmed"><span class="badge-icon" aria-hidden="true">✓</span>Confirmed</span></div>
+              <p class="point-value">Home, About, Contact</p>
+              <p class="quote">a home page, about us and a contact page</p>
+            </article>
+            <article class="card point">
+              <div class="point-top"><span class="tag">Style</span><span class="badge b-unclear"><span class="badge-icon" aria-hidden="true">?</span>Unclear</span></div>
+              <p class="point-value is-tbc">To be confirmed</p>
+              <p class="quote">modern</p>
+            </article>
+            <article class="card point">
+              <div class="point-top"><span class="tag">Deadline</span><span class="badge b-missing"><span class="badge-icon" aria-hidden="true">–</span>Missing</span></div>
+              <p class="point-value is-tbc">To be confirmed</p>
+              <span class="tag">Not in request</span>
+            </article>
+            <article class="card point">
+              <div class="point-top"><span class="tag">Budget</span><span class="badge b-review"><span class="badge-icon" aria-hidden="true">!</span>Needs review</span></div>
+              <p class="point-value">£2,000</p>
+              <span class="tag">Quote not found in request</span>
+            </article>
+          </div>
+        </div>
+        <div class="section-head">
+          <p class="label">03 — Proof check</p>
+          <h2 class="h1" id="proof-title">If it isn't quoted, it isn't confirmed.</h2>
+          <p class="lead">Click any point to see the exact words it came from. If the AI's quote can't be found, the point is flagged for you to review.</p>
+        </div>
+      </section>
+      <div class="side-rail" aria-hidden="true"><span>Every confirmed point cites the client</span></div>
+    </div>
+
+    <!-- 5. Client questions: 40/60 editorial split -->
+    <section class="questions-split" aria-labelledby="questions-title">
+      <div class="photo" role="img" aria-label="Hands holding a phone showing a chat with a client"></div>
+      <div class="content">
+        <p class="label">04 — Client questions</p>
+        <h2 class="h1" id="questions-title">Eight questions. Not eighty.</h2>
+        <p class="lead">BriefReady turns every gap into a short, prioritised question. Paste the client's reply and the brief updates itself.</p>
+        <div class="card demo-card">
+          <p class="label">Priority questions</p>
+          <ol>
+            <li><span class="num">01</span><span>What does 'modern' mean to you? Share two sites you like.</span></li>
+            <li><span class="num">02</span><div><span>What date do you need the site live?</span>
+              <div class="demo-reply"><b>By 14 March</b><span class="badge b-unclear"><span class="badge-icon" aria-hidden="true">?</span>Unclear</span><span aria-hidden="true">→</span><span class="badge b-confirmed"><span class="badge-icon" aria-hidden="true">✓</span>Confirmed</span><span class="tag">from client reply</span></div></div></li>
+            <li><span class="num">03</span><span>Who will write the page content?</span></li>
+          </ol>
+        </div>
+        <div class="card conflict">
+          <span class="tag">Conflict finder</span>
+          <div class="conflict-quotes"><span>one page is enough</span><span>we need a blog</span></div>
+          <p>Is a blog part of this project?</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Final CTA -->
+    <section class="final" aria-labelledby="final-title">
+      <div class="final-inner">
+        <p class="label">Start with the client's words</p>
+        <h2 id="final-title">Quote first.<br>Build second.</h2>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/new">Analyse your first request</a>
+          <a class="btn btn-outline" href="/signin">Continue with Google</a>
+        </div>
+        <p class="fine">Free to try · Your text is sent to Google Gemini for analysis · Reviews deleted after 7 days</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div>
+          <a class="wordmark" href="/">BriefReady</a>
+          <p class="muted">Turn a vague request into a brief you can quote.</p>
+        </div>
+        <div class="footer-cols">
+          <div><p class="label">Product</p><a href="#how">How it works</a><a href="#proof">Example</a><a href="/signin">Sign in</a></div>
+          <div><p class="label">Trust</p><a href="#privacy">Privacy</a><a href="#privacy">AI disclosure</a></div>
+        </div>
+      </div>
+      <section class="privacy" id="privacy" aria-labelledby="privacy-title">
+        <h2 class="label" id="privacy-title">How your data is handled</h2>
+        <p>Requests you paste are sent to Google Gemini for analysis. Do not paste passwords or private data.</p>
+        <p>Reviews are stored on Cloudflare, linked to your account, and deleted after 7 days. You can delete a review at any time.</p>
+        <p>AI output is a draft. A matching quote proves the words exist, not that the AI understood them. Nothing is sent to your client automatically.</p>
+      </section>
+      <div class="footer-bottom">
+        <p>AI output is a draft. Always check before you send.</p>
+        <p>© 2026 BriefReady</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,327 @@
+import { startApp } from './shell.js';
+import { api } from './api.js';
+import { h, badge, setStatus, flash, copyText, excerpt, shortDate } from './ui.js';
+
+await startApp();
+
+const TBC = 'To be confirmed';
+const ORDER = ['Needs review', 'conflicts', 'Unclear', 'Missing', 'Confirmed']; // UI-UX §3
+
+const $ = (id) => document.getElementById(id);
+const status = $('status');
+const panel = $('panel');
+const reviewId = new URLSearchParams(location.search).get('id') ?? '';
+const path = `/reviews/${encodeURIComponent(reviewId)}`;
+
+let review = null;
+let tab = 'points';
+let selected = null; // key like "p3" or "c1"
+let briefDraft = null; // unsaved brief edits survive re-renders
+
+// ---------- Original request with quote highlights (Proof Check) ----------
+
+function highlightRanges() {
+  const text = review.request_text;
+  const items = [];
+  for (const p of review.points) {
+    if (p.source === 'request' && p.quote && (p.label === 'Confirmed' || p.label === 'Unclear')) {
+      items.push({ quote: p.quote, key: `p${p.id}` });
+    }
+  }
+  for (const c of review.conflicts) {
+    items.push({ quote: c.quote_a, key: `c${c.id}` }, { quote: c.quote_b, key: `c${c.id}` });
+  }
+  const ranges = items
+    .map(({ quote, key }) => {
+      const start = text.indexOf(quote);
+      return start < 0 ? null : { start, end: start + quote.length, keys: [key] };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const merged = [];
+  for (const r of ranges) {
+    const last = merged.at(-1);
+    if (last && r.start < last.end) {
+      last.end = Math.max(last.end, r.end);
+      last.keys.push(...r.keys);
+    } else {
+      merged.push(r);
+    }
+  }
+  return merged;
+}
+
+function renderOriginal() {
+  const text = review.request_text;
+  const parts = [];
+  let at = 0;
+  for (const r of highlightRanges()) {
+    if (r.start > at) parts.push(text.slice(at, r.start));
+    parts.push(h('mark', { 'data-keys': r.keys.join(' ') }, text.slice(r.start, r.end)));
+    at = r.end;
+  }
+  parts.push(text.slice(at));
+  $('original').replaceChildren(...parts);
+  markSelected(false);
+}
+
+function markSelected(scroll = true) {
+  let first = null;
+  for (const mark of $('original').querySelectorAll('mark')) {
+    const active = selected !== null && mark.dataset.keys.split(' ').includes(selected);
+    mark.classList.toggle('is-active', active);
+    if (active && !first) first = mark;
+  }
+  if (scroll && first) first.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function select(key) {
+  selected = selected === key ? null : key;
+  for (const card of panel.querySelectorAll('[data-key]')) {
+    card.classList.toggle('is-selected', card.dataset.key === selected);
+    card.setAttribute('aria-pressed', String(card.dataset.key === selected));
+  }
+  markSelected();
+}
+
+// ---------- Header ----------
+
+function renderHeader() {
+  document.title = `${excerpt(review.request_text, 50)} · BriefReady`;
+  $('crumb').replaceChildren(h('a', { href: '/reviews' }, 'Reviews'), ` / ${shortDate(review.created_at)}`);
+  $('title').textContent = excerpt(review.request_text);
+  const count = (label) => review.points.filter((p) => p.label === label).length;
+  $('counts').replaceChildren(...['Confirmed', 'Unclear', 'Missing', 'Needs review']
+    .filter((label) => count(label) > 0)
+    .map((label) => badge(label, `${count(label)} ${label}`)));
+  $('tab-questions').textContent = `Questions ${review.questions.length}`;
+}
+
+// ---------- Saving ----------
+
+async function save(method, suffix, body, message) {
+  try {
+    review = await api(method, `${path}${suffix}`, body);
+    render();
+    flash(status, message);
+  } catch (err) {
+    setStatus(status, err.message, true);
+  }
+}
+
+// ---------- Points tab ----------
+
+function sourceNote(p) {
+  if (p.source === 'client_reply') return [h('span', { class: 'tag' }, 'from client reply'), h('p', { class: 'quote' }, p.quote)];
+  if (p.source === 'user_edit') return [h('span', { class: 'tag' }, 'edited by you')];
+  if (p.label === 'Missing') return [h('span', { class: 'tag' }, 'Not in request')];
+  if (p.label === 'Needs review') {
+    return [h('span', { class: 'tag' }, p.quote ? 'Quote not found in request' : 'No quote given'), p.quote && h('p', { class: 'quote' }, p.quote)];
+  }
+  return [h('p', { class: 'quote' }, p.quote)];
+}
+
+function editForm(p, card) {
+  const input = h('input', { class: 'input', value: p.label === 'Confirmed' ? p.value : '', maxlength: '500', 'aria-label': `New value for ${p.field}` });
+  const form = h('form', { class: 'edit-row', onsubmit: (e) => {
+    e.preventDefault();
+    if (!input.value.trim()) return setStatus(status, 'Enter a value, or press Cancel.', true);
+    save('PATCH', `/points/${p.id}`, { value: input.value }, 'Point saved.');
+  } },
+  input,
+  h('button', { type: 'submit', class: 'btn btn-primary' }, 'Save'),
+  h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => render() }, 'Cancel'));
+  form.addEventListener('click', (e) => e.stopPropagation());
+  card.querySelector('.point-foot').replaceWith(form);
+  input.focus();
+}
+
+function pointCard(p) {
+  const key = `p${p.id}`;
+  const canSelect = p.source === 'request' && p.quote && (p.label === 'Confirmed' || p.label === 'Unclear');
+  const card = h('article', {
+    class: `card point${selected === key ? ' is-selected' : ''}`,
+    ...(canSelect && { 'data-key': key, tabindex: '0', role: 'button', 'aria-pressed': String(selected === key) }),
+  },
+  h('div', { class: 'point-top' }, h('span', { class: 'tag' }, p.field), badge(p.label)),
+  h('p', { class: `point-value${p.label !== 'Confirmed' || p.value === TBC ? ' is-tbc' : ''}` }, p.value || TBC),
+  ...sourceNote(p),
+  h('div', { class: 'point-foot' },
+    h('span'),
+    h('span', {},
+      p.label === 'Confirmed' && p.source !== 'request' && h('button', {
+        type: 'button', class: 'btn btn-ghost',
+        onclick: (e) => { e.stopPropagation(); save('PATCH', `/points/${p.id}`, { label: 'Unclear' }, 'Set back to Unclear.'); },
+      }, 'Set back to Unclear'),
+      h('button', {
+        type: 'button', class: 'btn btn-ghost', 'aria-label': `Edit ${p.field}`,
+        onclick: (e) => { e.stopPropagation(); editForm(p, card); },
+      }, 'Edit'))));
+  if (canSelect) {
+    card.addEventListener('click', () => select(key));
+    card.addEventListener('keydown', (e) => {
+      if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(key); }
+    });
+  }
+  return card;
+}
+
+function conflictCard(c) {
+  const key = `c${c.id}`;
+  const card = h('article', {
+    class: `card conflict${selected === key ? ' is-selected' : ''}`, 'data-key': key, tabindex: '0', role: 'button',
+    'aria-pressed': String(selected === key),
+  },
+  h('div', { class: 'point-top' }, h('span', { class: 'tag' }, 'Conflict'), h('span', { class: 'badge b-conflict' }, h('span', { class: 'badge-icon', 'aria-hidden': 'true' }, '⇄'), 'Clash')),
+  h('div', { class: 'conflict-quotes' }, h('span', {}, c.quote_a), h('span', {}, c.quote_b)),
+  h('p', {}, c.question));
+  card.addEventListener('click', () => select(key));
+  card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key); } });
+  return card;
+}
+
+function renderPoints() {
+  const cards = [];
+  for (const group of ORDER) {
+    if (group === 'conflicts') cards.push(...review.conflicts.map(conflictCard));
+    else cards.push(...review.points.filter((p) => p.label === group).map(pointCard));
+  }
+  if (!review.conflicts.length) cards.push(h('p', { class: 'muted' }, 'No conflicts found. Please still check yourself.'));
+  return h('div', { class: 'stack' }, cards);
+}
+
+// ---------- Questions tab ----------
+
+function questionItem(q, index) {
+  const point = review.points.find((p) => p.id === q.point_id);
+  const answerBox = h('textarea', { class: 'textarea', rows: '2', maxlength: '2000', 'aria-label': `Client's answer to question ${index + 1}` }, q.answer ?? '');
+  const form = h('form', { class: 'stack', hidden: Boolean(q.answer), onsubmit: (e) => {
+    e.preventDefault();
+    if (!answerBox.value.trim()) return setStatus(status, "Type the client's answer first.", true);
+    save('POST', `/questions/${q.id}/answer`, { answer: answerBox.value }, 'Answer saved.');
+  } },
+  answerBox,
+  h('div', {}, h('button', { type: 'submit', class: 'btn btn-outline' }, 'Save answer')));
+
+  return h('li', {},
+    h('span', { class: 'num', 'aria-hidden': 'true' }, String(index + 1)),
+    h('div', { class: 'q-body' },
+      h('p', {}, q.text),
+      h('div', {}, point ? badge(point.label, `${point.label} · ${point.field}`) : h('span', { class: 'tag' }, 'General')),
+      q.answer && h('div', { class: 'answered' },
+        h('p', {}, q.answer),
+        h('span', { class: 'tag' }, 'from client reply'),
+        h('div', {},
+          h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { form.hidden = false; answerBox.focus(); } }, 'Change answer'),
+          point && point.label === 'Confirmed' && point.source === 'client_reply' && h('button', {
+            type: 'button', class: 'btn btn-ghost',
+            onclick: () => save('PATCH', `/points/${point.id}`, { label: 'Unclear' }, 'Set back to Unclear.'),
+          }, 'Set back to Unclear'))),
+      form));
+}
+
+function renderQuestions() {
+  if (!review.questions.length) return h('p', { class: 'muted' }, 'No questions. Check the points before you start.');
+  const copyStatus = h('span', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  return h('div', {},
+    h('div', { class: 'q-head' },
+      h('p', { class: 'muted' }, 'Prioritised. Send these to your client.'),
+      h('span', {}, copyStatus, ' ', h('button', {
+        type: 'button', class: 'btn btn-outline',
+        onclick: async () => {
+          try {
+            await copyText(review.questions.map((q, i) => `${i + 1}. ${q.text}`).join('\n'));
+            flash(copyStatus, '✓ Copied');
+          } catch {
+            setStatus(copyStatus, 'Copy failed. Select the text instead.', true);
+          }
+        },
+      }, 'Copy all questions'))),
+    h('ol', { class: 'questions' }, review.questions.map(questionItem)),
+    h('p', { class: 'tag' }, `Max 8 questions. AI output is a draft — check before sending.`));
+}
+
+// ---------- Brief tab ----------
+
+function renderBrief() {
+  const area = h('textarea', { class: 'textarea', id: 'brief-text', spellcheck: 'true' }, briefDraft ?? review.brief);
+  area.addEventListener('input', () => { briefDraft = area.value; });
+  const briefStatus = h('span', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  const items = review.points.filter((p) => p.label === 'Confirmed' && (p.category === 'deliverable' || p.category === 'feature'));
+
+  return h('div', { class: 'brief' },
+    review.brief_stale && h('div', { class: 'notice' },
+      h('span', { 'aria-hidden': 'true' }, '!'),
+      h('div', { class: 'stack' },
+        h('p', {}, 'Points changed since you edited this brief. Rebuilding replaces your edits.'),
+        h('div', {}, h('button', {
+          type: 'button', class: 'btn btn-outline',
+          onclick: () => {
+            if (!confirm('Replace your edited brief with a new one built from the points?')) return;
+            briefDraft = null;
+            save('POST', '/brief/rebuild', undefined, 'Brief rebuilt.');
+          },
+        }, 'Rebuild brief')))),
+    review.brief_edited && !review.brief_stale && h('p', { class: 'notice' },
+      h('span', { 'aria-hidden': 'true' }, '!'), 'You edited this brief. New answers won\'t overwrite it without asking.'),
+    h('div', { class: 'field' },
+      h('label', { for: 'brief-text' }, 'Brief (editable)'),
+      area),
+    h('div', { class: 'brief-actions' },
+      h('button', {
+        type: 'button', class: 'btn btn-outline',
+        onclick: () => { briefDraft = null; save('PUT', '/brief', { brief: area.value }, 'Brief saved.'); },
+      }, 'Save'),
+      h('button', {
+        type: 'button', class: 'btn btn-primary',
+        onclick: async () => {
+          try {
+            await copyText(area.value);
+            flash(briefStatus, '✓ Copied');
+          } catch {
+            setStatus(briefStatus, 'Copy failed. Select the text instead.', true);
+          }
+        },
+      }, 'Copy brief'),
+      briefStatus),
+    h('section', { class: 'card checklist', 'aria-label': 'Checklist' },
+      h('p', { class: 'label' }, 'Checklist · confirmed items only'),
+      items.length
+        ? h('ul', {}, items.map((p) => h('li', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox' }), p.value))))
+        : h('p', { class: 'muted' }, 'Nothing confirmed yet.')));
+}
+
+// ---------- Tabs and page ----------
+
+const TABS = { points: renderPoints, questions: renderQuestions, brief: renderBrief };
+
+function render() {
+  renderHeader();
+  renderOriginal();
+  for (const name of Object.keys(TABS)) $(`tab-${name}`).setAttribute('aria-selected', String(name === tab));
+  panel.setAttribute('aria-labelledby', `tab-${tab}`);
+  panel.replaceChildren(TABS[tab]());
+}
+
+for (const name of Object.keys(TABS)) {
+  $(`tab-${name}`).addEventListener('click', () => { tab = name; render(); });
+}
+
+$('delete').addEventListener('click', async () => {
+  if (!confirm('Delete this review? This cannot be undone.')) return;
+  try {
+    await api('DELETE', path);
+    location.replace('/reviews');
+  } catch (err) {
+    setStatus(status, err.message, true);
+  }
+});
+
+try {
+  review = await api('GET', path);
+  setStatus(status, '');
+  $('review').hidden = false;
+  render();
+} catch (err) {
+  setStatus(status, err.status === 404 ? 'Review not found. It may have been deleted or expired.' : err.message, true);
+}

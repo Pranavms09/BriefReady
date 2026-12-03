@@ -22,7 +22,11 @@ app.onError((err, c) => {
   console.error('Unhandled error:', err.name, err.message);
   return c.json({ error: 'Something went wrong. Please try again.' }, 500);
 });
-app.notFound((c) => c.json({ error: 'Not found.' }, 404));
+app.notFound(async (c) => {
+  if (c.req.path.startsWith('/api/') || !c.env.ASSETS) return c.json({ error: 'Not found.' }, 404);
+  const page = await c.env.ASSETS.fetch(new URL('/404', c.req.url));
+  return new Response(page.body, { status: 404, headers: page.headers });
+});
 
 app.get('/health', (c) => c.json({ ok: true }));
 

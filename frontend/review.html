@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review · BriefReady</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/review.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="/">BriefReady</a>
+      <nav class="nav" aria-label="Main">
+        <a href="/reviews">Reviews</a>
+        <a href="/new">New analysis</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-primary" href="/new">New analysis</a>
+        <button type="button" class="avatar" id="avatar" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">
+          <span id="initials" aria-hidden="true">·</span><span class="sr-only">Account menu</span>
+        </button>
+        <div class="menu card" id="account-menu" role="menu" hidden>
+          <p id="account-email" class="muted"></p>
+          <button type="button" role="menuitem" id="sign-out">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="page">
+    <p class="status" id="status" role="status" aria-live="polite">Loading review…</p>
+    <div id="review" hidden>
+      <div class="review-head">
+        <div>
+          <p class="label" id="crumb"><a href="/reviews">Reviews</a></p>
+          <h1 class="h2" id="title"></h1>
+          <div class="counts" id="counts"></div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-danger" id="delete">Delete review</button>
+      </div>
+      <div class="review-grid">
+        <section class="card original" aria-labelledby="original-label">
+          <p class="label" id="original-label">Original request · never changed</p>
+          <div class="original-text" id="original"></div>
+        </section>
+        <section>
+          <div class="tabs" role="tablist" aria-label="Review">
+            <button type="button" role="tab" id="tab-points" aria-controls="panel" aria-selected="true">Points</button>
+            <button type="button" role="tab" id="tab-questions" aria-controls="panel" aria-selected="false">Questions</button>
+            <button type="button" role="tab" id="tab-brief" aria-controls="panel" aria-selected="false">Brief</button>
+          </div>
+          <div id="panel" role="tabpanel"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

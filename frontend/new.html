@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New analysis · BriefReady</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/new.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="/">BriefReady</a>
+      <nav class="nav" aria-label="Main">
+        <a href="/reviews">Reviews</a>
+        <a href="/new" aria-current="page">New analysis</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-primary" href="/new">New analysis</a>
+        <button type="button" class="avatar" id="avatar" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">
+          <span id="initials" aria-hidden="true">·</span><span class="sr-only">Account menu</span>
+        </button>
+        <div class="menu card" id="account-menu" role="menu" hidden>
+          <p id="account-email" class="muted"></p>
+          <button type="button" role="menuitem" id="sign-out">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="page page-narrow">
+    <div class="compose">
+      <div class="page-head">
+        <p class="label">New analysis</p>
+        <h1 class="h1">Paste the client's request</h1>
+        <p class="lead">One message from chat or email. We'll show what is confirmed, unclear and missing.</p>
+      </div>
+      <form id="form" novalidate>
+        <div class="field">
+          <label for="text">Client request</label>
+          <textarea class="textarea" id="text" maxlength="5000" placeholder="Paste the client's request here…" aria-describedby="counter status"></textarea>
+        </div>
+        <div class="compose-actions">
+          <span class="counter" id="counter">0 / 5000</span>
+          <button type="button" class="btn btn-ghost" id="example">Try an example</button>
+          <button type="submit" class="btn btn-primary" id="submit">Analyse</button>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </form>
+      <p class="notice"><span aria-hidden="true">!</span><span>Do not paste passwords or private data. Text is sent to Google Gemini for analysis.</span></p>
+    </div>
+    <aside class="rail" aria-label="What we check">
+      <p class="label">We always check</p>
+      <ul>
+        <li>goal</li><li>pages</li><li>features</li><li>content</li>
+        <li>design</li><li>deadline</li><li>budget</li><li>done-when</li>
+      </ul>
+    </aside>
+  </main>
+</body>
+</html>

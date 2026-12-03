@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your reviews · BriefReady</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/reviews.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="/">BriefReady</a>
+      <nav class="nav" aria-label="Main">
+        <a href="/reviews" aria-current="page">Reviews</a>
+        <a href="/new">New analysis</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-primary" href="/new">New analysis</a>
+        <button type="button" class="avatar" id="avatar" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">
+          <span id="initials" aria-hidden="true">·</span><span class="sr-only">Account menu</span>
+        </button>
+        <div class="menu card" id="account-menu" role="menu" hidden>
+          <p id="account-email" class="muted"></p>
+          <button type="button" role="menuitem" id="sign-out">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="page page-narrow">
+    <div>
+      <div class="page-head">
+        <p class="label">Archive</p>
+        <h1 class="h1">Your reviews</h1>
+        <p class="muted">Reviews are kept for 7 days, then deleted.</p>
+      </div>
+      <div class="toolbar">
+        <label class="sr-only" for="search">Search reviews</label>
+        <input class="input" id="search" type="search" placeholder="Search reviews" autocomplete="off">
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite">Loading your reviews…</p>
+      <ol class="dossier" id="list" aria-label="Reviews"></ol>
+      <div class="empty" id="empty" hidden>
+        <h2 class="h2">No reviews yet</h2>
+        <p class="muted">Paste a client's request to get your first brief.</p>
+        <a class="btn btn-primary" href="/new">New analysis</a>
+      </div>
+    </div>
+    <aside class="rail" aria-label="Summary">
+      <p class="label" id="rail-reviews">0 reviews</p>
+      <p class="label" id="rail-questions">0 open questions</p>
+    </aside>
+  </main>
+</body>
+</html>

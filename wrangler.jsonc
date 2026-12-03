@@ -3,7 +3,7 @@
   "name": "briefready",
   "main": "backend/src/index.js",
   "compatibility_date": "2026-12-03",
-  "assets": { "directory": "frontend" },
+  "assets": { "directory": "frontend", "binding": "ASSETS" },
   "d1_databases": [
     // Run `wrangler d1 create briefready` and paste the printed database_id here.
     { "binding": "DB", "database_name": "briefready", "database_id": "00000000-0000-0000-0000-000000000000" }
