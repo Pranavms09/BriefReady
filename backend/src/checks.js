@@ -31,6 +31,14 @@ export function validateRequestText(text) {
   return null;
 }
 
+// Pasted email text can hold \r\n and non-breaking spaces. The AI copies them back as \n and plain spaces,
+// so an exact quote would not match. Clean them once, before analysis and storage.
+export function normalizeRequestText(text) {
+  const unixLines = text.replace(/\r\n?/g, '\n');
+  const plainSpaces = unixLines.replace(/[  -   　]/g, ' ');
+  return plainSpaces.trim();
+}
+
 // Returns the parsed object, or null if the shape or labels are wrong.
 export function parseAiOutput(raw) {
   let data;
@@ -85,9 +93,11 @@ export function checkReview(requestText, ai) {
   }
 
   const aiPointCount = ai.points.length;
+  // Answering a question confirms its point, so never link one to an already Confirmed fact.
+  const linkable = (n) => Number.isInteger(n) && n >= 1 && n <= aiPointCount && points[n - 1].label !== 'Confirmed';
   const questions = ai.questions
     .map((q) => ({
-      point_id: Number.isInteger(q.point) && q.point >= 1 && q.point <= aiPointCount ? q.point : null,
+      point_id: linkable(q.point) ? q.point : null,
       text: q.text.trim(),
       priority: q.priority,
     }))

@@ -125,6 +125,17 @@ describe('POST /api/analyse', () => {
     expect(review.brief_edited).toBe(false);
   });
 
+  it('stores pasted email text with plain spaces and \\n, so a multi-sentence quote matches', async () => {
+    const pasted = 'We need a menu page.  Customers order cakes online.\r\nBudget is £1,500.';
+    const quote = 'We need a menu page.  Customers order cakes online.\nBudget is £1,500.';
+    const points = [{ category: 'feature', field: 'Features', value: 'Online orders', label: 'Confirmed', quote }];
+    generate.mockResolvedValue(JSON.stringify({ points, questions: [], conflicts: [] }));
+    const review = await (await call('POST', '/api/analyse', { text: pasted })).json();
+
+    expect(review.request_text).toBe(quote);
+    expect(field(review, 'Features').label).toBe('Confirmed');
+  });
+
   it('retries once on bad AI JSON, then returns 502', async () => {
     generate.mockResolvedValue('not json');
     const res = await call('POST', '/api/analyse', { text: REQUEST });

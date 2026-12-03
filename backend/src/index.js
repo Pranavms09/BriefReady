@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { generate, AiError } from './ai.js';
 import { verifyIdToken } from './auth.js';
-import { validateRequestText, parseAiOutput, checkReview, buildBrief } from './checks.js';
+import { validateRequestText, normalizeRequestText, parseAiOutput, checkReview, buildBrief } from './checks.js';
 import * as db from './db.js';
 
 const MAX_VALUE = 500;
@@ -88,7 +88,7 @@ api.post('/analyse', async (c) => {
   const { success } = await c.env.ANALYSE_LIMITER.limit({ key: uid });
   if (!success) return c.json({ error: 'Too many analyses. Wait a minute and try again.' }, 429);
 
-  const requestText = body.text.trim();
+  const requestText = normalizeRequestText(body.text);
   let ai = null;
   for (let attempt = 0; attempt < 2 && !ai; attempt++) {
     try {

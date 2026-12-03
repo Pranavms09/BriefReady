@@ -27,7 +27,7 @@ Specs: [docs/README.md](docs/README.md). Architecture: [architecture.md](archite
 - AI output is a draft. A matching quote proves the words exist, not that the AI understood them.
 
 ## Known limitations
-- Quotes must match the request exactly; small copy differences (curly quotes, spacing) become "Needs review".
+- Quotes must match the request exactly; small AI copy differences (curly quotes, a dropped "£") become "Needs review". Line breaks and non-breaking spaces are normalized when the request comes in.
 - `AI_MODEL` is pinned to `gemini-2.5-flash`. The `gemini-flash-latest` alias timed out and returned 503 (high demand) on 2026-12-03.
 
 ## Disclosure

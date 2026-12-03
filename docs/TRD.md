@@ -63,22 +63,28 @@ Errors: `{"error": "message"}` with 400, 401 (no or bad token), 404 (missing, ex
 
 ## 6. AI prompt rules (`ai.js`)
 - Request sent inside `<request>` tags as data; the system prompt says to ignore instructions in it.
-- Only stated facts. Quotes copied exactly. Labels Confirmed, Unclear, Missing (quote null).
-- Always one point for each standard field: Goal, Pages/screens, Features, Content provider, Design preference, Deadline, Budget, Definition of done.
-- At most 8 questions; `point` is the 1-based index of the related point.
+- Only stated facts. Labels Confirmed, Unclear, Missing (quote null).
+- One point per fact: each page, feature, date and constraint is its own point; many points may share a field.
+- Quote: one short, continuous, exact piece of the request. No "...", no joined pieces.
+- A separate Unclear point for every vague word ("modern", "simple", "ASAP", "next week", "look nice").
+- A separate Missing point, named after the detail, for each undecided feature detail (online payment → "Payment method"). Never assume answers.
+- At least one point for each standard field: Goal, Pages/screens, Features, Content provider, Design preference, Deadline, Budget, Definition of done.
+- At most 8 questions, most important first; `point` is the 1-based index of the related Unclear or Missing point.
 - `responseSchema` enforces the JSON shape; temperature 0; 30 s timeout.
 
 ## 7. Checks in code (`checks.js`)
+Before analysis and storage, `normalizeRequestText()` turns `\r\n` into `\n` and non-breaking or other Unicode spaces into plain spaces. Pasted email text otherwise breaks exact multi-sentence quotes. The quote check stays exact.
+
 1. Shape and labels valid, or retry once, then 502.
 2. Confirmed/Unclear quote must be non-empty and `requestText.includes(quote)`; otherwise "Needs review".
 3. Missing points get value "To be confirmed" and no quote.
 4. Any standard field the AI left out is added as Missing.
-5. Conflicts kept only if both quotes are found. Questions sorted by priority, max 8, invalid point links set to null.
+5. Conflicts kept only if both quotes are found. Questions sorted by priority, max 8, invalid point links and links to Confirmed points set to null (an answer must never overwrite a confirmed fact).
 
 A matching quote proves the words exist, not that the AI understood them. The user must review.
 
 ## 8. Brief and checklist
-Built by `buildBrief()` from points: each standard field shows Confirmed values or "To be confirmed"; other points listed; checklist = Confirmed deliverables and features.
+Built by `buildBrief()` from points: each standard field shows its Confirmed values joined with "; " or "To be confirmed"; other points listed; checklist = Confirmed deliverables and features.
 
 ## 9. Editing
 - Answer: saves the answer; the linked point becomes Confirmed, source `client_reply`, quote = answer.

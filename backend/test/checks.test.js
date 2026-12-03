@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
-  TBC, buildBrief, checkReview, checklist, parseAiOutput, validateRequestText,
+  TBC, buildBrief, checkReview, checklist, normalizeRequestText, parseAiOutput, validateRequestText,
 } from '../src/checks.js';
 
 const REQUEST = 'Can you build us a modern website quickly? We need a home page and a contact page.';
@@ -73,10 +74,43 @@ describe('checkReview', () => {
 
   it('keeps at most 8 questions, sorted by priority, with valid point links only', () => {
     const questions = Array.from({ length: 10 }, (_, i) => ({ text: `Q${i}`, priority: 10 - i, point: i === 9 ? 1 : 99 }));
-    const result = checkReview(REQUEST, ai({ questions }));
+    const result = checkReview(REQUEST, ai({ points: [point({ label: 'Unclear' })], questions }));
     expect(result.questions).toHaveLength(8);
     expect(result.questions[0]).toMatchObject({ id: 1, text: 'Q9', priority: 1, point_id: 1, answer: null });
     expect(result.questions[1].point_id).toBeNull();
+  });
+
+  it('never links a question to a Confirmed point, so an answer cannot overwrite a fact', () => {
+    const points = [
+      point({ category: 'feature', field: 'Features', value: 'Online payment', quote: 'modern website' }),
+      point({ category: 'feature', field: 'Payment method', value: '', label: 'Missing', quote: null }),
+    ];
+    const questions = [
+      { text: 'Which payment method?', priority: 1, point: 2 },
+      { text: 'Which payment method again?', priority: 2, point: 1 },
+    ];
+    const result = checkReview(REQUEST, ai({ points, questions }));
+    expect(result.questions.map((q) => q.point_id)).toEqual([2, null]);
+  });
+
+  it('marks a quote joined with "..." as Needs review, even if both halves exist', () => {
+    const quote = 'a modern website ... a contact page';
+    const result = checkReview(REQUEST, ai({ points: [point({ quote })] }));
+    expect(result.points[0].label).toBe('Needs review');
+  });
+
+  it('keeps one point per feature and per vague word, all with exact quotes', () => {
+    const points = [
+      point({ category: 'feature', field: 'Features', value: 'Home page', quote: 'a home page' }),
+      point({ category: 'feature', field: 'Features', value: 'Contact page', quote: 'a contact page' }),
+      point({ category: 'constraint', field: 'Design preference', value: 'Modern', label: 'Unclear', quote: 'modern' }),
+      point({ category: 'date', field: 'Deadline', value: 'Quickly', label: 'Unclear', quote: 'quickly' }),
+    ];
+    const result = checkReview(REQUEST, ai({ points }));
+    expect(result.points.slice(0, 4).map((p) => p.label)).toEqual(['Confirmed', 'Confirmed', 'Unclear', 'Unclear']);
+    const brief = buildBrief(result.points);
+    expect(brief).toContain('Features: Home page; Contact page');
+    expect(brief).toContain('[ ] Home page\n[ ] Contact page');
   });
 
   it('keeps conflicts only when both quotes are in the request', () => {
@@ -87,6 +121,21 @@ describe('checkReview', () => {
     expect(checkReview(REQUEST, ai({ conflicts })).conflicts).toEqual([
       { id: 1, quote_a: 'modern', quote_b: 'quickly', question: 'Which matters more?' },
     ]);
+  });
+});
+
+describe('normalizeRequestText', () => {
+  it('turns non-breaking spaces and \\r\\n into plain spaces and \\n, nothing else', () => {
+    expect(normalizeRequestText('  A.  B.\r\nC.\rD   E  ')).toBe('A.  B.\nC.\nD   E');
+  });
+
+  it('lets the exact check match a multi-sentence quote from the bakery sample', () => {
+    const bakery = readFileSync(new URL('./fixtures/bakery.txt', import.meta.url), 'utf8');
+    const pasted = bakery.replaceAll('. ', '.  ').replaceAll('\n', '\r\n');
+    const quote = 'Customers should be able to order cakes online and pay online.  We also want a gallery of our cakes.';
+    const p = point({ category: 'feature', field: 'Features', quote });
+    expect(checkReview(pasted, ai({ points: [p] })).points[0].label).toBe('Needs review');
+    expect(checkReview(normalizeRequestText(pasted), ai({ points: [p] })).points[0].label).toBe('Confirmed');
   });
 });
 
