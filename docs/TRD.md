@@ -5,7 +5,7 @@
 - Auth: Firebase Authentication (Google, email and password), web SDK 13.4.0 from `www.gstatic.com`
 - Backend: Cloudflare Worker, Hono 4, JavaScript (ES modules); Firebase ID tokens verified with `jose`
 - Database: Cloudflare D1 (SQLite)
-- AI: Google Gemini `generateContent` REST API with a JSON response schema. Model in `vars.AI_MODEL` (default `gemini-flash-latest`)
+- AI: Google Gemini `generateContent` REST API with a JSON response schema. Model in `vars.AI_MODEL` (pinned `gemini-2.5-flash`)
 - Tests: vitest; route tests use `getPlatformProxy` from wrangler (real local D1)
 - Hosting: Cloudflare free plan. One Worker serves the frontend and `/api/*` from the same origin, so no CORS
 

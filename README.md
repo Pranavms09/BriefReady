@@ -28,7 +28,7 @@ Specs: [docs/README.md](docs/README.md). Architecture: [architecture.md](archite
 
 ## Known limitations
 - Quotes must match the request exactly; small copy differences (curly quotes, spacing) become "Needs review".
-- `gemini-flash-latest` is an alias, so the model can change. Pin a specific model in `AI_MODEL` for stable results.
+- `AI_MODEL` is pinned to `gemini-2.5-flash`. The `gemini-flash-latest` alias timed out and returned 503 (high demand) on 2026-12-03.
 
 ## Disclosure
 - AI model at runtime: Google Gemini (`AI_MODEL`).

@@ -8,7 +8,7 @@ Turns a pasted client request into an editable brief that never presents an assu
 - The brief is built by code from points, never written freely by the AI.
 - Exact quote match; an unmatched quote becomes "Needs review".
 - Auth: Firebase Authentication (Google + email/password), decided 2026-12-03. Reviews scoped to `uid`.
-- AI: Google Gemini, model alias `gemini-flash-latest` in `vars.AI_MODEL`, decided 2026-12-03.
+- AI: Google Gemini `gemini-2.5-flash` in `vars.AI_MODEL`. Not the `gemini-flash-latest` alias: it returned 503/timeouts on 2026-12-03.
 - Visual design: Stitch project `2365053310651749076`, "Dossier" style (`docs/UI-UX.md` §2, §7).
 - Child rows keyed `(review_id, id)` so a review saves in one atomic D1 batch.
 - Firebase SDK loaded from gstatic CDN (no build step); CSP in `frontend/_headers` allows only its hosts.

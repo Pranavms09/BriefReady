@@ -14,10 +14,10 @@
   "triggers": { "crons": ["0 3 * * *"] },
   // Public values only. GEMINI_API_KEY is a secret: .dev.vars locally, `wrangler secret put` in production.
   "vars": {
-    "AI_MODEL": "gemini-flash-latest",
-    "FIREBASE_API_KEY": "",
-    "FIREBASE_AUTH_DOMAIN": "",
-    "FIREBASE_PROJECT_ID": "",
-    "FIREBASE_APP_ID": ""
+    "AI_MODEL": "gemini-2.5-flash",
+    "FIREBASE_API_KEY": "AIzaSyBqJq_MUozM6eMFcP7nEwZOrJ-Ua0Tnf0w",
+    "FIREBASE_AUTH_DOMAIN": "briefready-eb6a5.firebaseapp.com",
+    "FIREBASE_PROJECT_ID": "briefready-eb6a5",
+    "FIREBASE_APP_ID": "1:902958745893:web:4dbaef210b824710da72cc"
   }
 }
