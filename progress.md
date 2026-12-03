@@ -1,35 +1,29 @@
 # BriefReady: Progress
 
 ## Current objective
-Sign in for real locally, then deploy.
+Hackathon submission: live demo, README with flowcharts, GitHub About filled in.
 
 ## Completed
-- Specs aligned to Cloudflare (Workers + Hono + D1), Firebase Auth and Gemini.
-- Stitch designs (project `2365053310651749076`).
-- Backend: auth, analyse, reviews list, point edit, answer and update, brief save/rebuild, delete, daily cleanup.
-- Frontend: landing (6 sections), sign in / create account, dashboard, new analysis, review (Points, Questions, Brief).
-
-## Implementation status
-All milestones in `docs/DESIGN.md` §3 built except deploy. Firebase web config in `wrangler.jsonc`; Gemini key in `.dev.vars`; model pinned to `gemini-2.5-flash`. Anonymous Firebase tokens rejected.
+- Backend, frontend and all milestones in `docs/DESIGN.md` §3.
+- Analysis hardening: one point per fact, exact short quotes, vague and undecided wording, instruction text, goal reuse, conflict locking and resolving, typed AI errors with one retry for temporary failures.
+- Deployed 2026-12-03: https://briefready.pranavms4848.workers.dev (D1 `briefready` `55b473be-…`, secret `GEMINI_API_KEY`, cron `0 3 * * *`).
 
 ## Verified test results (2026-12-03)
-- `npm test`: 35 passed (checks, ai, auth, routes on local D1 with mocked auth and AI).
-- Real Gemini (`gemini-2.5-flash`): sample request analysed in ~2 s, 8 points, 4 questions, 1 conflict.
-- `wrangler dev`: `/api/config` returns Firebase config; sign-in page loads Firebase with no console errors.
-- `wrangler deploy --dry-run`: bindings valid.
-- `wrangler dev`: pages 200, `/api/reviews` 401 without token, HTML 404, CSP headers present.
-- Browser (Playwright): landing desktop and 360px, sign-in, review tabs (mocked Firebase and API) render with no console errors and no horizontal scroll.
+- `npm test`: 74 passed.
+- Live Gemini runs on the bakery and tuition samples: conflicts found, undecided and instruction details Unclear, content dates under "Content due".
+- Deployed site: `/health` 200, pages 200, `/api/analyse` 401 without token, unknown path 404, CSP, `nosniff` and `no-referrer` headers present, landing page loads with no console errors.
+- Firebase Auth answers sign-in requests (Authentication turned on).
 
 ## Not yet verified
-- Real Firebase sign-in and ID-token verification in the browser (needs the user to sign in).
-- Anonymous sign-in still on in the console until `firebase deploy --only auth` runs.
+- Real sign-in and one full analysis on the deployed site (needs the user to sign in).
+- Worker domain in Firebase Authorized domains (console only; Google sign-in needs it).
+- Anonymous sign-in off in the Firebase console.
 
 ## Open items
-- Exact quote match fails on curly quotes or whitespace differences.
-- Official build window, Round 1 declaration of improvements, team roles.
+- Undecided and instruction checks cover listed phrases only, per sentence.
+- Long Gemini overloads still fail after one retry.
 
 ## Next actions
-1. User signs in at http://localhost:8799 and runs one analysis.
-2. User runs `firebase deploy --only auth` (anonymous off, brand name) or toggles it in the console.
-3. User deploys (steps in `docs/TRD.md` §12) and adds the domain to Firebase Authorized domains.
-4. Tick `docs/SECURITY.md` §7 on the deployed site.
+1. User adds `briefready.pranavms4848.workers.dev` to Firebase Authorized domains.
+2. User signs in on the live site and runs the example request.
+3. Tick `docs/SECURITY.md` §7 items on the deployed site.

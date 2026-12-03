@@ -3,10 +3,12 @@
   "name": "briefready",
   "main": "backend/src/index.js",
   "compatibility_date": "2026-12-03",
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": { "directory": "frontend", "binding": "ASSETS" },
   "d1_databases": [
-    // Run `wrangler d1 create briefready` and paste the printed database_id here.
-    { "binding": "DB", "database_name": "briefready", "database_id": "00000000-0000-0000-0000-000000000000" }
+    // Created with `wrangler d1 create briefready`.
+    { "binding": "DB", "database_name": "briefready", "database_id": "55b473be-4769-4531-a69d-62611688f6bf" }
   ],
   "ratelimits": [
     { "name": "ANALYSE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }

@@ -1,7 +1,7 @@
 # BriefReady: Memory Index
 
 ## Purpose and state
-Turns a pasted client request into an editable brief that never presents an assumption as a fact. Hackathon project. App built (backend, frontend, tests); not yet deployed. Status: [progress.md](progress.md).
+Turns a pasted client request into an editable brief that never presents an assumption as a fact. Hackathon project. Deployed 2026-12-03 to https://briefready.pranavms4848.workers.dev. Status: [progress.md](progress.md).
 
 ## Key decisions
 - Stack follows `CLAUDE.md`: one Cloudflare Worker (Hono, plain JS) serves `frontend/` as static assets and `/api/*`. D1 database. No CORS (same origin).
@@ -18,13 +18,15 @@ Turns a pasted client request into an editable brief that never presents an assu
 - Rate limit and 7-day cleanup use the Rate Limiting binding and a Cron Trigger, not app memory or startup code.
 - Secrets only in `.dev.vars` / `wrangler secret put`. Never in the frontend.
 - Never log request text or answers. `textContent` only in the UI.
-- Claude never logs in or deploys; the user runs `wrangler login` and deploy.
+- Claude never logs in for the user. Deploy only when the user asks; `wrangler login` is the user's step.
 
 ## Pitfalls
 - Port 8787 may be taken locally; use `npx wrangler dev --port 8799`.
-- Route tests mock `auth.js` and `ai.js`; real token and Gemini calls are untested until keys exist.
+- Route tests mock `auth.js` and `ai.js`; check prompt changes with live Gemini runs on `backend/test/fixtures/`.
 - A quote match proves the words exist, not that the AI understood them.
-- Curly vs straight quotes or whitespace differences can make valid quotes fail an exact match (open item).
+- Pasted email text has `\u00a0` and `\r\n`; requests are normalized before analysis so exact quotes still match.
+- Gemini returns 503 under load; only temporary errors retry, once, after 1 s.
+- Existing D1 databases need `backend/migrations/0001_points_conflict_id.sql`.
 
 ## Docs
 - [architecture.md](architecture.md)
