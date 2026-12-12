@@ -364,16 +364,15 @@ describe('compareRevision', () => {
     Object.assign(old.points[1], { value: 'Minimal', label: 'Confirmed', quote: null, source: 'user_edit' });
     old.questions[0].answer = 'Minimal';
     const fresh = checkReview(NEW, { conflicts: [], points: [pages, modern, fact('Budget', 'constraint', '£3,000', 'Budget is £3,000'), fact('Features', 'feature', 'Blog', 'add a blog')] });
-    return compareRevision(OLD, old, fresh);
+    return compareRevision(OLD, old, fresh, NEW);
   };
   const find = (r, field, change) => r.points.filter((p) => p.field === field && (change === undefined || p.change === change));
 
-  it('marks New, Changed, Unchanged and Removed by client', () => {
+  it('marks New, Changed and Unchanged, and keeps a fact the revision is silent about', () => {
     const r = compare();
     expect(find(r, 'Pages/screens')).toMatchObject([{ change: 'unchanged', label: 'Confirmed', source: 'request' }]);
     expect(find(r, 'Features')).toMatchObject([{ value: 'Blog', change: 'new', label: 'Confirmed' }]);
-    expect(find(r, 'Deadline', 'removed')).toMatchObject([{ value: '1 March', quote: 'Deadline is 1 March' }]);
-    expect(find(r, 'Deadline', null)).toMatchObject([{ label: 'Missing', value: TBC }]);
+    expect(find(r, 'Deadline')).toMatchObject([{ value: '1 March', change: 'unchanged', label: 'Confirmed' }]);
     expect(r.points.map((p) => p.id)).toEqual(r.points.map((_, i) => i + 1));
   });
 
@@ -396,7 +395,7 @@ describe('compareRevision', () => {
     const page = (value, quote) => fact('Pages/screens', 'deliverable', value, quote);
     const old = checkReview(OLD_H, { conflicts: [], points: [fact('Goal', 'goal', 'simple website', 'Simple website'), page('One page site', 'one page ka site'), page('Blog page', 'blog page')] });
     const fresh = checkReview(NEW_H, { conflicts: [], points: [fact('Goal', 'goal', '3 page website', '3 page ka website'), page('Home', 'Home'), page('Menu', 'Menu'), page('Contact', 'Contact')] });
-    const r = compareRevision(OLD_H, old, fresh);
+    const r = compareRevision(OLD_H, old, fresh, NEW_H);
     expect(find(r, 'Pages/screens', 'changed')).toEqual([]);
     expect(find(r, 'Pages/screens', 'new').map((p) => p.value)).toEqual(['Home', 'Menu', 'Contact']);
     expect(find(r, 'Pages/screens', 'removed').map((p) => p.value)).toEqual(['One page site', 'Blog page']);
@@ -404,17 +403,35 @@ describe('compareRevision', () => {
     expect(r.conflicts).toEqual([]);
   });
 
+  it('keeps old facts after a short update, adds pages, and never trades a goal for a vaguer one', () => {
+    const OLD_S = 'Sweet shop ke liye simple website chahiye. Home aur Menu page. Design modern aur sundar ho.';
+    const NEW_S = 'Website chahiye. Ek Gallery page bhi add karo.';
+    const old = checkReview(OLD_S, { conflicts: [], points: [
+      fact('Goal', 'goal', 'Simple website for a sweet shop', 'Sweet shop ke liye simple website'),
+      fact('Pages/screens', 'deliverable', 'Home', 'Home'), fact('Pages/screens', 'deliverable', 'Menu', 'Menu page'),
+      fact('Design preference', 'constraint', 'modern, sundar', 'modern aur sundar', 'Unclear'),
+    ] });
+    const fresh = checkReview(NEW_S, { conflicts: [], points: [
+      fact('Goal', 'goal', 'Website', 'Website chahiye'), fact('Pages/screens', 'deliverable', 'Gallery', 'Gallery page'),
+    ] });
+    const r = compareRevision(OLD_S, old, fresh, NEW_S);
+    expect(r.points.filter((p) => p.change === 'removed')).toEqual([]);
+    expect(find(r, 'Goal')).toMatchObject([{ value: 'Simple website for a sweet shop', change: 'unchanged' }]);
+    expect(find(r, 'Design preference')).toMatchObject([{ value: 'modern, sundar', change: 'unchanged', label: 'Unclear' }]);
+    expect(find(r, 'Pages/screens').map((p) => [p.value, p.change])).toEqual([['Gallery', 'new'], ['Home', 'unchanged'], ['Menu', 'unchanged']]);
+  });
+
   it("never shows an unverified AI quote as the client's Before words", () => {
     const OLD_B = 'Budget abhi fix nahi hai.';
     const old = checkReview(OLD_B, { conflicts: [], points: [fact('Budget', 'constraint', 'Not fixed yet', 'abhiphix nahi hai')] });
     expect(old.points[0].label).toBe('Needs review');
     const fresh = checkReview('Budget 20,000 hai.', { conflicts: [], points: [fact('Budget', 'constraint', '20,000', 'Budget 20,000')] });
-    expect(find(compareRevision(OLD_B, old, fresh), 'Budget', 'changed')).toMatchObject([{ old_quote: 'Not fixed yet' }]);
+    expect(find(compareRevision(OLD_B, old, fresh, 'Budget 20,000 hai.'), 'Budget', 'changed')).toMatchObject([{ old_quote: 'Not fixed yet' }]);
   });
 
   it('leaves removed facts out of the brief and checklist', () => {
     const brief = buildBrief(compare().points);
-    expect(brief).toContain('Deadline: To be confirmed');
+    expect(brief).toContain('Deadline: 1 March');
     expect(brief).toContain('Budget: To be confirmed');
     expect(brief).toContain('Design preference: Minimal');
     expect(brief).toContain('[ ] Blog');
