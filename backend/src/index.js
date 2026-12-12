@@ -141,6 +141,15 @@ async function analyse(requestText, env, detected) {
 
 const loadOwned = (c) => db.loadReview(c.env.DB, c.req.param('id'), c.get('uid'));
 
+// A project detail: a Confirmed point, or an Unclear point outside the Goal.
+// An Unclear Goal alone is how the AI reads gibberish ("qwerty asdfgh"), so it is not enough.
+function isDetail(p) {
+  if (p.label === 'Confirmed') {
+    return true;
+  }
+  return p.label === 'Unclear' && p.field.toLowerCase() !== 'goal';
+}
+
 api.post('/analyse', async (c) => {
   const uid = c.get('uid');
   const body = await readBody(c);
@@ -156,8 +165,8 @@ api.post('/analyse', async (c) => {
   if (!ai) return c.json({ error: 'Analysis failed. Your text is still here. Try again.' }, 502);
 
   const checked = checkReview(requestText, ai);
-  // No point quotes real words from the text: it holds no project details, so no review is made.
-  const hasDetails = checked.points.some((p) => p.label === 'Confirmed' || p.label === 'Unclear');
+  // No project details in the text, so no review is made.
+  const hasDetails = checked.points.some(isDetail);
   if (!hasDetails) {
     return c.json({ error: "No project details found in this text. Paste the client's request, with what they need." }, 422);
   }

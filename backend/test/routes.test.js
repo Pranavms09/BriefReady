@@ -141,6 +141,17 @@ describe('POST /api/analyse', () => {
     expect(list.reviews).toEqual([]);
   });
 
+  it('makes no review when gibberish comes back as an Unclear goal only', async () => {
+    const text = 'qwerty asdfgh zxcvbn poiuyt lkjhgf mnbvcx 98765 ???';
+    const points = [
+      { category: 'goal', field: 'Goal', value: text, label: 'Unclear', quote: text },
+      { category: 'date', field: 'Deadline', value: 'To be confirmed', label: 'Missing', quote: null },
+    ];
+    generate.mockResolvedValue(JSON.stringify({ points, conflicts: [] }));
+    const res = await call('POST', '/api/analyse', { text }, 'user-gibberish');
+    expect(res.status).toBe(422);
+  });
+
   it('retries once on bad AI JSON, then returns 502', async () => {
     generate.mockResolvedValue('not json');
     const res = await call('POST', '/api/analyse', { text: REQUEST });
