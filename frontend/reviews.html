@@ -28,10 +28,9 @@
       </div>
     </div>
   </header>
-  <main class="page page-narrow">
-    <div>
-      <div class="page-head">
-        <p class="label">Archive</p>
+  <main class="page">
+    <div class="page-head page-head-row">
+      <div>
         <h1 class="h1">Your reviews</h1>
         <p class="muted">Reviews are kept for 7 days, then deleted.</p>
       </div>
@@ -39,18 +38,26 @@
         <label class="sr-only" for="search">Search reviews</label>
         <input class="input" id="search" type="search" placeholder="Search reviews" autocomplete="off">
       </div>
-      <p class="status" id="status" role="status" aria-live="polite">Loading your reviews…</p>
-      <ol class="dossier" id="list" aria-label="Reviews"></ol>
-      <div class="empty" id="empty" hidden>
-        <h2 class="h2">No reviews yet</h2>
-        <p class="muted">Paste a client's request to get your first brief.</p>
-        <a class="btn btn-primary" href="/new">New analysis</a>
-      </div>
     </div>
-    <aside class="rail" aria-label="Summary">
-      <p class="label" id="rail-reviews">0 reviews</p>
-      <p class="label" id="rail-questions">0 open questions</p>
-    </aside>
+    <section class="kpis" aria-label="Summary">
+      <div class="kpi"><p class="kpi-name">Ready to send</p><p class="kpi-value"><span id="kpi-ready">0</span> <span class="muted" id="kpi-ready-of"></span></p><p class="kpi-note">No open points left</p></div>
+      <div class="kpi"><p class="kpi-name">Open questions</p><p class="kpi-value" id="kpi-questions">0</p><p class="kpi-note" id="kpi-questions-note"></p></div>
+      <div class="kpi"><p class="kpi-name">New client answers</p><p class="kpi-value" id="kpi-answers">0</p><p class="kpi-note" id="kpi-answers-note"></p></div>
+      <div class="kpi"><p class="kpi-name">Deleting soon</p><p class="kpi-value" id="kpi-soon">0</p><p class="kpi-note">Within 2 days. Copy the brief first.</p></div>
+    </section>
+    <div class="filters" id="filters" role="group" aria-label="Show reviews">
+      <button type="button" class="filter" data-filter="all" aria-pressed="true">All <span class="mono" data-count></span></button>
+      <button type="button" class="filter" data-filter="answers" aria-pressed="false">Needs answers <span class="mono" data-count></span></button>
+      <button type="button" class="filter" data-filter="ready" aria-pressed="false">Ready to send <span class="mono" data-count></span></button>
+      <button type="button" class="filter" data-filter="soon" aria-pressed="false">Deleting soon <span class="mono" data-count></span></button>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite">Loading your reviews…</p>
+    <ol class="dossier" id="list" aria-label="Reviews"></ol>
+    <div class="empty" id="empty" hidden>
+      <h2 class="h2">No reviews yet</h2>
+      <p class="muted">Paste a client's request to get your first brief.</p>
+      <a class="btn btn-primary" href="/new">New analysis</a>
+    </div>
   </main>
 </body>
 </html>
