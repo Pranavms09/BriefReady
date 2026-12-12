@@ -404,6 +404,14 @@ describe('compareRevision', () => {
     expect(r.conflicts).toEqual([]);
   });
 
+  it("never shows an unverified AI quote as the client's Before words", () => {
+    const OLD_B = 'Budget abhi fix nahi hai.';
+    const old = checkReview(OLD_B, { conflicts: [], points: [fact('Budget', 'constraint', 'Not fixed yet', 'abhiphix nahi hai')] });
+    expect(old.points[0].label).toBe('Needs review');
+    const fresh = checkReview('Budget 20,000 hai.', { conflicts: [], points: [fact('Budget', 'constraint', '20,000', 'Budget 20,000')] });
+    expect(find(compareRevision(OLD_B, old, fresh), 'Budget', 'changed')).toMatchObject([{ old_quote: 'Not fixed yet' }]);
+  });
+
   it('leaves removed facts out of the brief and checklist', () => {
     const brief = buildBrief(compare().points);
     expect(brief).toContain('Deadline: To be confirmed');

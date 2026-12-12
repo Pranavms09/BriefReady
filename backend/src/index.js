@@ -4,7 +4,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { generate, AiError } from './ai.js';
 import { verifyIdToken } from './auth.js';
 import {
-  validateRequestText, normalizeRequestText, detectLanguage, BRIEF_LANGS, parseAiOutput, checkReview, compareRevision, buildBrief, typedLabel, triesToInstruct, insideInstruction,
+  validateRequestText, normalizeRequestText, detectLanguage, BRIEF_LANGS, parseAiOutput, checkReview, compareRevision, buildBrief, checklist, typedLabel, triesToInstruct, insideInstruction,
 } from './checks.js';
 import * as db from './db.js';
 
@@ -76,6 +76,7 @@ const present = (review) => ({
   ...review,
   points: review.points.map((p) => ({ ...p, verify: verify(review.request_text, p) })),
   brief_stale: review.brief_edited && review.brief !== buildBrief(review.points, review.brief_lang),
+  checklist: checklist(review.points, review.brief_lang),
 });
 
 const notFound = (c) => c.json({ error: 'Review not found.' }, 404);
