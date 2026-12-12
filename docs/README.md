@@ -8,7 +8,7 @@
 | [DB-SCHEMA.md](DB-SCHEMA.md) | D1 schema and data rules |
 | [SECURITY.md](SECURITY.md) | Data handling, threats, access control, pre-submit checklist |
 | [DESIGN.md](DESIGN.md) | Modules, decisions, milestones, open items |
-| [EXTENSIONS.md](EXTENSIONS.md) | Client answer link, change tracking, Hindi/Marathi/Hinglish: rules and API |
+| [EXTENSIONS.md](EXTENSIONS.md) | Client answer link, revised request compare, brief history, Hindi/Marathi/Hinglish, brief language: rules and API |
 | [DOCUMENTATION-CHECKLIST.md](DOCUMENTATION-CHECKLIST.md) | Readiness checklist |
 
 Project root: [CLAUDE.md](../CLAUDE.md) (instructions), [MEMORY.md](../MEMORY.md) (index), [architecture.md](../architecture.md), [progress.md](../progress.md).

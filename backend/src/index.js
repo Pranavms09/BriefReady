@@ -156,6 +156,11 @@ api.post('/analyse', async (c) => {
   if (!ai) return c.json({ error: 'Analysis failed. Your text is still here. Try again.' }, 502);
 
   const checked = checkReview(requestText, ai);
+  // No point quotes real words from the text: it holds no project details, so no review is made.
+  const hasDetails = checked.points.some((p) => p.label === 'Confirmed' || p.label === 'Unclear');
+  if (!hasDetails) {
+    return c.json({ error: "No project details found in this text. Paste the client's request, with what they need." }, 422);
+  }
   const id = db.newReviewId();
   await db.insertReview(c.env.DB, { id, uid, requestText, ...detected, brief: buildBrief(checked.points), ...checked });
   return c.json(present(await db.loadReview(c.env.DB, id, uid)), 201);
