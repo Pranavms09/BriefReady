@@ -377,7 +377,7 @@ function renderBrief() {
   const area = h('textarea', { class: 'textarea', id: 'brief-text', spellcheck: 'true' }, briefDraft ?? review.brief);
   area.addEventListener('input', () => { briefDraft = area.value; });
   const briefStatus = h('span', { class: 'status', role: 'status', 'aria-live': 'polite' });
-  const items = review.points.filter((p) => p.label === 'Confirmed' && (p.category === 'deliverable' || p.category === 'feature'));
+  const items = review.checklist; // built by the server, same as the brief's checklist
 
   return h('div', { class: 'brief' },
     review.brief_stale && h('div', { class: 'notice' },
@@ -429,7 +429,7 @@ function renderBrief() {
     h('section', { class: 'card checklist', 'aria-label': 'Checklist' },
       h('p', { class: 'label' }, 'Checklist · confirmed items only'),
       items.length
-        ? h('ul', {}, items.map((p) => h('li', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox' }), p.value))))
+        ? h('ul', {}, items.map((item) => h('li', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox' }), item))))
         : h('p', { class: 'muted' }, 'Nothing confirmed yet.')));
 }
 

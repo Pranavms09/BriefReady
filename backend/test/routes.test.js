@@ -400,6 +400,7 @@ describe('undecided wording and conflicts', () => {
     expect(review.brief).toContain('Budget: To be confirmed');
     expect(review.brief).toContain('Pages/screens: To be confirmed');
     expect(review.brief).toContain('Checklist:\n[ ] Menu');
+    expect(review.checklist).toEqual(['Menu']); // the page's checklist list, same as the brief's
     expect(review.brief).not.toContain('[ ] Blog page');
   });
 

@@ -295,7 +295,9 @@ export function compareRevision(oldRequest, old, fresh) {
     const isList = [...olds, ...news].some((p) => p.category === 'deliverable' || p.category === 'feature');
     while (olds.length && news.length && (!isList || (olds.length === 1 && news.length === 1))) {
       const [o, n] = [olds.shift(), news.shift()];
-      const changed = { ...n, change: 'changed', old_quote: o.quote ?? o.value, freshId: n.id };
+      // An unverified AI quote (Needs review) is not the client's words: show the value instead.
+      const oldQuote = o.quote && oldRequest.includes(o.quote) ? o.quote : o.value;
+      const changed = { ...n, change: 'changed', old_quote: oldQuote, freshId: n.id };
       result.push(changed);
       // A reworded goal is a change, not a contradiction.
       if (o.label === 'Confirmed' && field !== 'goal') {
