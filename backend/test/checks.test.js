@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  INSTRUCTION_FIELD, TBC, buildBrief, checkReview, checklist, isUndecided, normalizeRequestText, triesToInstruct, parseAiOutput, validateRequestText,
+  INSTRUCTION_FIELD, TBC, buildBrief, checkReview, checklist, compareRevision, isUndecided, normalizeRequestText, triesToInstruct, parseAiOutput, validateRequestText,
 } from '../src/checks.js';
 
 const REQUEST = 'Can you build us a modern website quickly? We need a home page and a contact page.';
@@ -335,5 +335,53 @@ describe('buildBrief and checklist', () => {
       { category: 'date', label: 'Confirmed', value: '14 March' },
     ];
     expect(checklist(points)).toEqual(['Home page']);
+  });
+});
+
+describe('compareRevision', () => {
+  const OLD = 'We need a home page and a contact page. Make it modern. Budget is £2,000. Deadline is 1 March.';
+  const NEW = 'We need a home page and a contact page. Make it modern. Budget is £3,000. Please add a blog.';
+  const fact = (field, category, value, quote, label = 'Confirmed', extra = {}) => ({ category, field, value, label, quote, ...extra });
+  const pages = fact('Pages/screens', 'deliverable', 'Home, Contact', 'a home page and a contact page');
+  const modern = fact('Design preference', 'constraint', 'modern', 'modern', 'Unclear', { question: 'What does modern mean?', priority: 1 });
+
+  const compare = () => {
+    const old = checkReview(OLD, { conflicts: [], points: [pages, modern, fact('Budget', 'constraint', '£2,000', 'Budget is £2,000'), fact('Deadline', 'date', '1 March', 'Deadline is 1 March')] });
+    // The user already settled the design question.
+    Object.assign(old.points[1], { value: 'Minimal', label: 'Confirmed', quote: null, source: 'user_edit' });
+    old.questions[0].answer = 'Minimal';
+    const fresh = checkReview(NEW, { conflicts: [], points: [pages, modern, fact('Budget', 'constraint', '£3,000', 'Budget is £3,000'), fact('Features', 'feature', 'Blog', 'add a blog')] });
+    return compareRevision(OLD, old, fresh);
+  };
+  const find = (r, field, change) => r.points.filter((p) => p.field === field && (change === undefined || p.change === change));
+
+  it('marks New, Changed, Unchanged and Removed by client', () => {
+    const r = compare();
+    expect(find(r, 'Pages/screens')).toMatchObject([{ change: 'unchanged', label: 'Confirmed', source: 'request' }]);
+    expect(find(r, 'Features')).toMatchObject([{ value: 'Blog', change: 'new', label: 'Confirmed' }]);
+    expect(find(r, 'Deadline', 'removed')).toMatchObject([{ value: '1 March', quote: 'Deadline is 1 March' }]);
+    expect(find(r, 'Deadline', null)).toMatchObject([{ label: 'Missing', value: TBC }]);
+    expect(r.points.map((p) => p.id)).toEqual(r.points.map((_, i) => i + 1));
+  });
+
+  it('sends a changed Confirmed fact back to Unclear, in a conflict with the new text', () => {
+    const r = compare();
+    expect(find(r, 'Budget', 'changed')).toMatchObject([{ value: '£3,000', old_quote: 'Budget is £2,000', label: 'Unclear', conflict_id: 1 }]);
+    expect(find(r, 'Budget', null)).toMatchObject([{ value: '£2,000', label: 'Unclear', conflict_id: 1 }]);
+    expect(r.conflicts).toEqual([{ id: 1, quote_a: 'Budget is £2,000', quote_b: 'Budget is £3,000', question: expect.stringContaining('Which is right?') }]);
+  });
+
+  it("keeps the user's settled fact when the client's words did not change, and answered questions", () => {
+    const r = compare();
+    expect(find(r, 'Design preference')).toMatchObject([{ value: 'Minimal', source: 'user_edit', change: 'unchanged' }]);
+    expect(r.questions).toMatchObject([{ id: 1, text: 'What does modern mean?', answer: 'Minimal', point_id: null }]);
+  });
+
+  it('leaves removed facts out of the brief and checklist', () => {
+    const brief = buildBrief(compare().points);
+    expect(brief).toContain('Deadline: To be confirmed');
+    expect(brief).toContain('Budget: To be confirmed');
+    expect(brief).toContain('Design preference: Minimal');
+    expect(brief).toContain('[ ] Blog');
   });
 });

@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS points (
     source TEXT NOT NULL DEFAULT 'request' CHECK (source IN
         ('request','client_reply','user_edit')),
     conflict_id INTEGER,
+    change TEXT CHECK (change IN ('new','changed','unchanged','removed')),
+    old_quote TEXT,
     PRIMARY KEY (review_id, id)
 );
 
@@ -42,6 +44,15 @@ CREATE TABLE IF NOT EXISTS conflicts (
     quote_a TEXT NOT NULL,
     quote_b TEXT NOT NULL,
     question TEXT NOT NULL,
+    PRIMARY KEY (review_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS brief_versions (
+    review_id TEXT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    id INTEGER NOT NULL,
+    brief TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (review_id, id)
 );
 

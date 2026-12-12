@@ -297,6 +297,54 @@ describe('client answer link', () => {
   });
 });
 
+describe('change tracking and brief versions', () => {
+  const REVISED = REQUEST.replace('a home page, about us and a contact page', 'a home page and a contact page');
+  const revisedReply = {
+    ...AI_REPLY,
+    points: [{ category: 'deliverable', field: 'Pages/screens', value: 'Home, Contact', label: 'Confirmed', quote: 'a home page and a contact page' }, ...AI_REPLY.points.slice(1)],
+  };
+  const revise = async (review, text = REVISED) => {
+    generate.mockResolvedValue(JSON.stringify(revisedReply));
+    return call('POST', `/api/reviews/${review.id}/revise`, { text });
+  };
+
+  it('compares the revised request with the brief and puts a changed Confirmed fact in a conflict', async () => {
+    const review = await analyse();
+    const res = await revise(review);
+    expect(res.status).toBe(200);
+    const after = await res.json();
+    expect(after.request_text).toBe(REVISED);
+    const pages = after.points.filter((p) => p.field === 'Pages/screens');
+    expect(pages).toMatchObject([
+      { value: 'Home, Contact', change: 'changed', old_quote: 'a home page, about us and a contact page', label: 'Unclear' },
+      { value: 'Home, About, Contact', label: 'Unclear' },
+    ]);
+    expect(pages[0].conflict_id).toBe(pages[1].conflict_id);
+    expect(after.conflicts.find((c) => c.id === pages[0].conflict_id).question).toContain('Which is right?');
+    expect(after.brief).toContain('Pages/screens: To be confirmed');
+  });
+
+  it('rejects the same text, and 404s for another user', async () => {
+    const review = await analyse();
+    expect((await revise(review, REQUEST)).status).toBe(400);
+    expect((await call('POST', `/api/reviews/${review.id}/revise`, { text: REVISED }, 'user-b')).status).toBe(404);
+  });
+
+  it('saves every brief version and restores an older one', async () => {
+    const review = await analyse();
+    await revise(review);
+    let { versions } = await (await call('GET', `/api/reviews/${review.id}/versions`)).json();
+    expect(versions.map((v) => [v.id, v.reason])).toEqual([[2, 'Request revised'], [1, 'Analysed']]);
+    expect(versions[1].brief).toBe(review.brief);
+
+    const restored = await (await call('POST', `/api/reviews/${review.id}/versions/1/restore`)).json();
+    expect(restored).toMatchObject({ brief: review.brief, brief_edited: true, brief_stale: true });
+    ({ versions } = await (await call('GET', `/api/reviews/${review.id}/versions`)).json());
+    expect(versions[0]).toMatchObject({ id: 3, reason: 'Restored version 1' });
+    expect((await call('POST', `/api/reviews/${review.id}/versions/9/restore`)).status).toBe(404);
+  });
+});
+
 describe('undecided wording and conflicts', () => {
   const BAKERY = 'Just a simple one-page site with our menu. Can you also add a blog page? Budget is not fixed yet.';
   const reply = {

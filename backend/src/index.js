@@ -4,7 +4,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { generate, AiError } from './ai.js';
 import { verifyIdToken } from './auth.js';
 import {
-  validateRequestText, normalizeRequestText, parseAiOutput, checkReview, buildBrief, typedLabel, triesToInstruct, insideInstruction,
+  validateRequestText, normalizeRequestText, parseAiOutput, checkReview, compareRevision, buildBrief, typedLabel, triesToInstruct, insideInstruction,
 } from './checks.js';
 import * as db from './db.js';
 
@@ -80,14 +80,21 @@ const present = (review) => ({
 
 const notFound = (c) => c.json({ error: 'Review not found.' }, 404);
 
-// Adds a brief rebuild to the changes unless the user has edited the brief (TRD §9).
-function withBrief(env, review, statements) {
-  if (!review.brief_edited) statements.push(db.setBriefStmt(env.DB, review.id, buildBrief(review.points), false));
+// Sets the brief, and saves it as a new version when the text changed.
+function briefStmts(env, review, brief, edited, reason) {
+  const statements = [db.setBriefStmt(env.DB, review.id, brief, edited)];
+  if (brief !== review.brief) statements.push(...db.addVersionStmts(env.DB, review.id, brief, reason));
   return statements;
 }
 
-async function saveChanges(c, review, statements) {
-  await c.env.DB.batch(withBrief(c.env, review, statements));
+// Adds a brief rebuild to the changes unless the user has edited the brief (TRD §9).
+function withBrief(env, review, statements, reason) {
+  if (!review.brief_edited) statements.push(...briefStmts(env, review, buildBrief(review.points), false, reason));
+  return statements;
+}
+
+async function saveChanges(c, review, statements, reason) {
+  await c.env.DB.batch(withBrief(c.env, review, statements, reason));
   return c.json(present(await db.loadReview(c.env.DB, review.id, c.get('uid'))));
 }
 
@@ -179,7 +186,7 @@ api.patch('/reviews/:id/points/:pid', async (c) => {
   } else {
     return c.json({ error: 'Send a new value, or label "Unclear".' }, 400);
   }
-  return saveChanges(c, review, [db.updatePointStmt(c.env.DB, review.id, point)]);
+  return saveChanges(c, review, [db.updatePointStmt(c.env.DB, review.id, point)], `${point.field} edited`);
 });
 
 api.post('/reviews/:id/questions/:qid/answer', async (c) => {
@@ -193,7 +200,7 @@ api.post('/reviews/:id/questions/:qid/answer', async (c) => {
 
   const point = review.points.find((p) => p.id === question.point_id);
   if (point?.conflict_id) return c.json({ error: 'Resolve the conflict first.' }, 409);
-  return saveChanges(c, review, applyAnswer(c.env, review, question, answer));
+  return saveChanges(c, review, applyAnswer(c.env, review, question, answer), 'Answer saved');
 });
 
 // The client's decision becomes one new point. The conflict is removed and its points are unlocked,
@@ -225,7 +232,7 @@ api.post('/reviews/:id/conflicts/:cid/resolve', async (c) => {
     db.insertPointStmt(c.env.DB, review.id, decision),
     db.unlinkConflictStmt(c.env.DB, review.id, conflict.id),
     db.deleteConflictStmt(c.env.DB, review.id, conflict.id),
-  ]);
+  ], 'Conflict resolved');
 });
 
 api.put('/reviews/:id/brief', async (c) => {
@@ -235,15 +242,52 @@ api.put('/reviews/:id/brief', async (c) => {
   if (typeof brief !== 'string' || brief.length > MAX_BRIEF) {
     return c.json({ error: `Brief must be text under ${MAX_BRIEF} characters.` }, 400);
   }
-  await db.setBriefStmt(c.env.DB, review.id, brief, true).run();
+  await c.env.DB.batch(briefStmts(c.env, review, brief, true, 'Edited by you'));
   return c.json(present(await loadOwned(c)));
 });
 
 api.post('/reviews/:id/brief/rebuild', async (c) => {
   const review = await loadOwned(c);
   if (!review) return notFound(c);
-  await db.setBriefStmt(c.env.DB, review.id, buildBrief(review.points), false).run();
+  await c.env.DB.batch(briefStmts(c.env, review, buildBrief(review.points), false, 'Rebuilt from points'));
   return c.json(present(await loadOwned(c)));
+});
+
+api.get('/reviews/:id/versions', async (c) => {
+  const review = await loadOwned(c);
+  return review ? c.json({ versions: await db.listVersions(c.env.DB, review.id) }) : notFound(c);
+});
+
+// Restores an older brief text. Points stay as they are; the brief counts as edited unless it matches them.
+api.post('/reviews/:id/versions/:vid/restore', async (c) => {
+  const review = await loadOwned(c);
+  if (!review) return notFound(c);
+  const version = (await db.listVersions(c.env.DB, review.id)).find((v) => String(v.id) === c.req.param('vid'));
+  if (!version) return c.json({ error: 'Version not found.' }, 404);
+  const edited = version.brief !== buildBrief(review.points);
+  await c.env.DB.batch(briefStmts(c.env, review, version.brief, edited, `Restored version ${version.id}`));
+  return c.json(present(await loadOwned(c)));
+});
+
+// Change Tracking: a revised client request is checked like a new one, then compared with the current points.
+api.post('/reviews/:id/revise', async (c) => {
+  const review = await loadOwned(c);
+  if (!review) return notFound(c);
+  const body = await readBody(c);
+  const error = validateRequestText(body.text);
+  if (error) return c.json({ error }, 400);
+
+  const { success } = await c.env.ANALYSE_LIMITER.limit({ key: c.get('uid') });
+  if (!success) return c.json({ error: 'Too many analyses. Wait a minute and try again.' }, 429);
+
+  const requestText = normalizeRequestText(body.text);
+  if (requestText === review.request_text) return c.json({ error: 'This is the same text as the current request.' }, 400);
+  const ai = await analyse(requestText, c.env);
+  if (!ai) return c.json({ error: 'Analysis failed. Your text is still here. Try again.' }, 502);
+
+  const revised = compareRevision(review.request_text, review, checkReview(requestText, ai));
+  review.points = revised.points;
+  return saveChanges(c, review, db.reviseStmts(c.env.DB, review.id, requestText, revised), 'Request revised');
 });
 
 // Client Answer Link. The token is returned once; only its hash is stored.
@@ -300,7 +344,7 @@ client.post('/:token/questions/:qid/answer', async (c) => {
 
   const statements = applyAnswer(c.env, review, review.questions.find((q) => q.id === question.id), answer, { keepConfirmed: true });
   statements.push(db.addNewAnswerStmt(c.env.DB, review.id));
-  await c.env.DB.batch(withBrief(c.env, review, statements));
+  await c.env.DB.batch(withBrief(c.env, review, statements, 'Client answer'));
   return c.json({ questions: openQuestions(review) });
 });
 

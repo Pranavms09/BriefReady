@@ -211,9 +211,86 @@ export function checkReview(requestText, ai) {
   return { points, questions, conflicts };
 }
 
+const norm = (text) => (text ?? '').trim().toLowerCase();
+
+// Change Tracking: compares a fresh check of the revised request (checkReview output) with the current points.
+// Each point gets change New, Changed, Unchanged or Removed (by client). A Confirmed fact the client changed goes
+// back to Unclear, in a new conflict with the new text. Work the user already did is kept where the client's
+// words did not change. Answered questions stay, unlinked; open ones are replaced by the fresh questions.
+export function compareRevision(oldRequest, old, fresh) {
+  const live = old.points.filter((p) => p.change !== 'removed' && p.label !== 'Missing');
+  const freshFacts = fresh.points.filter((p) => p.label !== 'Missing');
+  const result = [];
+  const contradictions = [];
+  const fromFresh = (n, extra) => result.push({ ...n, ...extra, freshId: n.id });
+  const keepOld = (o, change) => result.push({ ...o, conflict_id: null, change, freshId: null });
+
+  for (const field of new Set([...live, ...freshFacts].map((p) => norm(p.field)))) {
+    const olds = live.filter((p) => norm(p.field) === field);
+    const news = freshFacts.filter((p) => norm(p.field) === field);
+    const pair = (n, o) => { olds.splice(olds.indexOf(o), 1); news.splice(news.indexOf(n), 1); };
+
+    // Same value or same quote: Unchanged. The user's or client's wording wins over the request's.
+    for (const n of [...news]) {
+      const o = olds.find((x) => norm(x.value) === norm(n.value) || (x.quote && n.quote && norm(x.quote) === norm(n.quote)));
+      if (!o) continue;
+      if (o.source === 'request') fromFresh(n, { change: 'unchanged' });
+      else keepOld(o, 'unchanged');
+      pair(n, o);
+    }
+    // Words the client did not change, on a fact the user already settled: keep the user's version.
+    for (const n of [...news]) {
+      const o = olds.find((x) => x.source !== 'request');
+      if (!o || !n.quote || !oldRequest.includes(n.quote)) continue;
+      keepOld(o, 'unchanged');
+      pair(n, o);
+    }
+    // Left over in the same field, paired in order: Changed.
+    while (olds.length && news.length) {
+      const [o, n] = [olds.shift(), news.shift()];
+      const changed = { ...n, change: 'changed', old_quote: o.quote ?? o.value, freshId: n.id };
+      result.push(changed);
+      if (o.label === 'Confirmed') {
+        const before = { ...o, label: 'Unclear', change: null, old_quote: null, freshId: null };
+        result.push(before);
+        contradictions.push([before, changed]);
+      }
+    }
+    for (const n of news) fromFresh(n, { change: 'new' });
+    // A fact gone from the request was removed by the client. Answers and edits were never in it: they stay.
+    for (const o of olds) keepOld(o, o.source === 'request' ? 'removed' : null);
+  }
+  for (const n of fresh.points.filter((p) => p.label === 'Missing')) {
+    if (!result.some((p) => p.change !== 'removed' && sameField(p.field, n.field))) fromFresh(n, { change: null });
+  }
+
+  const conflicts = [...fresh.conflicts];
+  for (const [before, changed] of contradictions) {
+    const id = conflicts.length + 1;
+    conflicts.push({
+      id,
+      quote_a: before.quote ?? before.value,
+      quote_b: changed.quote ?? changed.value,
+      question: `The client changed "${changed.field}". Before: "${before.value}". Now: "${changed.value}". Which is right?`,
+    });
+    before.conflict_id = id;
+    Object.assign(changed, { label: 'Unclear', conflict_id: id });
+  }
+
+  const points = result.map((p, i) => ({ ...p, id: i + 1 }));
+  const newId = (freshId) => points.find((p) => p.freshId === freshId)?.id;
+  const questions = [
+    ...fresh.questions.filter((q) => q.point_id === null || newId(q.point_id)).map((q) => ({ ...q, point_id: q.point_id && newId(q.point_id) })),
+    ...old.questions.filter((q) => q.answer !== null).map((q) => ({ ...q, point_id: null })),
+  ].map((q, i) => ({ ...q, id: i + 1 }));
+  return { points, questions, conflicts };
+}
+
+const inBrief = (p) => p.change !== 'removed';
+
 export function checklist(points) {
   return points
-    .filter((p) => p.label === 'Confirmed' && (p.category === 'deliverable' || p.category === 'feature'))
+    .filter((p) => inBrief(p) && p.label === 'Confirmed' && (p.category === 'deliverable' || p.category === 'feature'))
     .map((p) => p.value);
 }
 
@@ -223,10 +300,10 @@ const shown = (p) => (p.label === 'Confirmed' ? p.value : TBC);
 export function buildBrief(points) {
   const lines = ['PROJECT BRIEF', ''];
   for (const [field] of STANDARD_FIELDS) {
-    const confirmed = points.filter((p) => sameField(p.field, field) && p.label === 'Confirmed');
+    const confirmed = points.filter((p) => inBrief(p) && sameField(p.field, field) && p.label === 'Confirmed');
     lines.push(`${field}: ${confirmed.length ? confirmed.map((p) => p.value).join('; ') : TBC}`);
   }
-  const others = points.filter((p) => !REVIEW_ONLY_FIELDS.includes(p.field) && !STANDARD_FIELDS.some(([field]) => sameField(p.field, field)));
+  const others = points.filter((p) => inBrief(p) && !REVIEW_ONLY_FIELDS.includes(p.field) && !STANDARD_FIELDS.some(([field]) => sameField(p.field, field)));
   if (others.length) {
     lines.push('', 'Other points:');
     for (const p of others) lines.push(`- ${p.field}: ${shown(p)}`);

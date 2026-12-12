@@ -294,3 +294,15 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .share-row { display: flex; gap: var(--s1); align-items: center; flex-wrap: wrap; }
 .share-row .input { flex: 1 1 280px; font: 13px var(--mono); }
 .b-new { color: #fff; background: var(--primary); }
+
+/* Change Tracking and brief history */
+.b-change-new { color: var(--ok-fg); background: var(--ok-bg); }
+.b-change-changed { color: var(--unclear-fg); background: var(--unclear-bg); }
+.b-change-unchanged { color: var(--muted); background: var(--paper); }
+.b-change-removed { color: var(--missing-fg); background: var(--missing-bg); }
+.point-top .counts { display: flex; gap: 6px; flex-wrap: wrap; }
+.revise { margin-top: var(--s3); border-top: 1px solid var(--hairline); padding-top: var(--s2); }
+.revise summary { cursor: pointer; font-weight: 500; margin-bottom: var(--s2); }
+.history { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.history-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: 14px; }
+.history-brief { white-space: pre-wrap; font: 13px/1.5 var(--mono); background: var(--paper); border-radius: 6px; padding: 12px; margin: 6px 0 0; }
