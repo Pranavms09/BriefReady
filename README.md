@@ -51,7 +51,7 @@ Freelancers and small teams get project requests like *"I need a modern website 
 - Headings are translated. The client's words are kept.
 
 **Text with no project details**
-- If nothing in the text is a project detail, no review is made.
+- If nothing in the text is a project detail, no review is made. A vague goal alone does not count: that is how gibberish comes back.
 - You see: "No project details found in this text."
 
 ## How it works
@@ -184,7 +184,7 @@ flowchart LR
 Existing databases: run each file in `backend/migrations/` not yet applied, in order (`0001` to `0004`), with `npx wrangler d1 execute briefready --local --file=backend/migrations/<file>.sql` (`--remote` for production).
 
 ## Tests
-`npm test` runs 100 tests: quote checks, undecided and instruction wording (English, Hindi, Marathi, Hinglish), client answer link, change tracking and brief versions, checklist negations, conflict locking and resolving, question linking, retry rules, safe logging, auth, ownership, rate limit, body size and delete cascade.
+`npm test` runs 101 tests: quote checks, undecided and instruction wording (English, Hindi, Marathi, Hinglish), client answer link, change tracking and brief versions, checklist negations, conflict locking and resolving, question linking, retry rules, safe logging, auth, ownership, rate limit, body size and delete cascade.
 
 ## Deploy (Cloudflare free plan)
 1. `npx wrangler login`
@@ -214,7 +214,7 @@ Existing databases: run each file in `backend/migrations/` not yet applied, in o
 - If Gemini is overloaded for longer than one retry, analysis fails and the text stays on screen to try again.
 - After a revised request, the Goal takes the new wording, even when it drops old detail. Only a new goal whose words were all in the old one keeps the old goal.
 - The phrase lists for Hindi, Marathi and Hinglish are not complete. Vague, undecided, negation and instruction wording outside the lists is missed.
-- A very short or meaningless request is still sent to the AI. If it has no project details, no review is made. If it has one small detail, you get a thin review.
+- A very short or meaningless request is still sent to the AI. A review needs one Confirmed point or one Unclear point outside the Goal. So a vague one-liner ("need a website, not sure what kind") is refused too.
 
 ## Roadmap
 - PDF and Word export of the brief.
