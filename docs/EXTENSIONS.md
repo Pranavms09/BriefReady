@@ -12,8 +12,9 @@ Added 2026-12-12 (PRD I4–I6). Code: `backend/src/index.js`, `checks.js`, `db.j
 
 ## 2. Change Tracking (I5)
 - The user pastes a revised request on the review page. It is checked like a new one (`checkReview`), then compared with the current points (`compareRevision`).
-- Per field: same value or quote → Unchanged; client's words unchanged on a fact the user settled (edit or answer) → the user's version is kept; left over and paired in order → Changed (old quote kept in `points.old_quote`); new only → New; old request fact only → Removed by client (shown apart, never in the brief or counts).
-- A Changed fact that was Confirmed goes back to Unclear and a new conflict links the old and new facts.
+- Per field: same value or quote → Unchanged; client's words unchanged on a fact the user settled (edit or answer) → the user's version is kept; left over and paired in order → Changed (old quote kept in `points.old_quote`), except in list fields (Pages/screens, Features), which pair only one old point with one new one, since a new page is an addition; new only → New; old request fact only → Removed by client (shown apart, never in the brief or counts).
+- A Changed fact that was Confirmed goes back to Unclear and a new conflict links the old and new facts. A reworded Goal is Changed without a conflict.
+- Checklist leaves out things the client does not want ("No blog", "Blog nahi chahiye", "नको"); the brief still lists them.
 - Answered questions are kept, unlinked. Open questions are replaced by the fresh ones.
 - Every brief change is saved in `brief_versions` with a reason (last 20 kept). Restore puts an older text back; the brief counts as edited unless it matches the points.
 
