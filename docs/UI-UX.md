@@ -13,6 +13,7 @@ Designs: Stitch project `2365053310651749076` ("BriefReady"), design system "Bri
 | Dashboard "Your reviews" | User's reviews, label counts, days until deletion |
 | New analysis | Input (below) |
 | Review: Points, Questions, Brief | Tabs (below); mobile Points variant |
+| Client answer (`/answer#token`) | No account. Open questions, one answer box and Send per question |
 
 ### Input
 ```
@@ -29,17 +30,17 @@ Original request      | [Points] [Questions] [Brief]
                       |
 [Delete review]       |
 ```
-On mobile, the original sits above the tabs.
+On mobile, the original sits above the tabs. Under the request: "Client sent a revised request?" opens a box and Compare. The header shows the language (non-English) and a "New answers" badge.
 
 ## 3. Points tab
-Card: field name, value, label badge, quote, Edit button.
+Card: field name, value, change badge (New, Changed, Unchanged), label badge, English summary (non-English requests), quote, Edit button. Changed cards show Before and Now quotes side by side. "Removed by client" cards sit last, outside the brief.
 Order: Needs review, conflicts, Unclear, Missing, Confirmed. A conflict card has a "Client's decision" box and a Resolve conflict button. Points locked by a conflict show "In a conflict: resolve it first" and no Edit button; their questions show the same note instead of an answer box.
 
 ## 4. Questions tab
-Numbered by priority. Each has an answer box and Save. Top button: Copy all questions.
+Numbered by priority. Each has an answer box and Save. Top button: Copy all questions. Above them, the Client answer link card: Make link, Copy (shown once), Turn off, Make a new link.
 
 ## 5. Brief tab
-Editable text area plus checklist. Buttons: Save, Copy.
+Brief language select (English, Hindi, Marathi), editable text area, Brief history (View, Restore) and checklist. Buttons: Save, Copy.
 
 ## 6. Labels (text plus icon, never colour alone)
 | Label | Icon | Text colour | Background |

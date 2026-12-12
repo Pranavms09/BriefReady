@@ -57,6 +57,8 @@ All `/api/*` routes except `/api/config` need `Authorization: Bearer <Firebase I
 | POST | /api/reviews/:id/brief/rebuild | none | full review |
 | DELETE | /api/reviews/:id | none | `{ok: true}` |
 
+Client link, revise, versions and brief-language routes: [EXTENSIONS.md](EXTENSIONS.md) §4. `/api/client/*` needs no token.
+
 Errors: `{"error": "message"}` with 400, 401 (no or bad token), 404 (missing, expired or another user's), 413, 429, 502 (AI failed).
 
 ## 5. Full review format
@@ -110,7 +112,7 @@ Built by `buildBrief()` from points: each standard field shows its Confirmed val
 - Works at 360px; text inserted with `textContent` only.
 
 ## 11. Tests (`npm test`)
-Quote checks (fake, empty, missing), input limits, bad AI JSON (retry then 502), prompt-injection request sent only as data, auth 401s, cross-user 404s, rate limit 429, body 413, answer and update, brief edit and rebuild, delete cascade, `/health`.
+Quote checks (fake, empty, missing), input limits, bad AI JSON (retry then 502), prompt-injection request sent only as data, auth 401s, cross-user 404s, rate limit 429, body 413, answer and update, brief edit and rebuild, delete cascade, `/health`, client link, change tracking, versions, Hindi/Marathi/Hinglish checks.
 
 ## 12. Local run and deploy
 1. `npm install`; copy `.dev.vars.example` to `.dev.vars` and add `GEMINI_API_KEY`.

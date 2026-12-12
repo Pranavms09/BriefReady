@@ -11,6 +11,9 @@ Turns a pasted client request into an editable brief that never presents an assu
 - AI: Google Gemini `gemini-2.5-flash` in `vars.AI_MODEL`. Not the `gemini-flash-latest` alias: it returned 503/timeouts on 2026-12-03.
 - Visual design: Stitch project `2365053310651749076`, "Dossier" style (`docs/UI-UX.md` §2, §7).
 - Child rows keyed `(review_id, id)` so a review saves in one atomic D1 batch.
+- Client links: only the token's SHA-256 hash is stored; `/api/client/*` mounted before auth; answers never overwrite Confirmed points.
+- Change Tracking compares in code (`compareRevision`), never by AI.
+- Languages: detected by code; quotes in original script; English `summary` per point. See [docs/EXTENSIONS.md](docs/EXTENSIONS.md).
 - Firebase SDK loaded from gstatic CDN (no build step); CSP in `frontend/_headers` allows only its hosts.
 
 ## Critical constraints
@@ -26,7 +29,8 @@ Turns a pasted client request into an editable brief that never presents an assu
 - A quote match proves the words exist, not that the AI understood them.
 - Pasted email text has `\u00a0` and `\r\n`; requests are normalized before analysis so exact quotes still match.
 - Gemini returns 503 under load; only temporary errors retry, once, after 1 s.
-- Existing D1 databases need `backend/migrations/0001_points_conflict_id.sql`.
+- Existing D1 databases need `backend/migrations/0001`–`0004`, in order, before deploying new code.
+- `\b` fails on Devanagari; use `wordPattern` in `checks.js`.
 
 ## Docs
 - [architecture.md](architecture.md)

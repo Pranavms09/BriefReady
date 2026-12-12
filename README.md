@@ -115,10 +115,10 @@ flowchart LR
 4. `npm run db:local`
 5. `npm run dev` and open http://localhost:8787 (or `npx wrangler dev --port 8799` if 8787 is busy).
 
-Databases created before `points.conflict_id` existed: run `npx wrangler d1 execute briefready --local --file=backend/migrations/0001_points_conflict_id.sql` once.
+Existing databases: run each file in `backend/migrations/` not yet applied, in order (`0001` to `0004`), with `npx wrangler d1 execute briefready --local --file=backend/migrations/<file>.sql` (`--remote` for production).
 
 ## Tests
-`npm test` runs 74 tests: quote checks, undecided and instruction wording, conflict locking and resolving, question linking, retry rules, safe logging, auth, ownership, rate limit, body size and delete cascade.
+`npm test` runs 95 tests: quote checks, undecided and instruction wording (English, Hindi, Marathi, Hinglish), client answer link, change tracking and brief versions, conflict locking and resolving, question linking, retry rules, safe logging, auth, ownership, rate limit, body size and delete cascade.
 
 ## Deploy (Cloudflare free plan)
 1. `npx wrangler login`
