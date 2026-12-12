@@ -1,6 +1,6 @@
 import { startApp } from './shell.js';
 import { api } from './api.js';
-import { h, badge, setStatus, flash, copyText, excerpt, shortDate } from './ui.js';
+import { h, badge, setStatus, flash, copyText, excerpt, shortDate, parseDate } from './ui.js';
 
 await startApp();
 
@@ -17,6 +17,8 @@ let review = null;
 let tab = 'points';
 let selected = null; // key like "p3" or "c1"
 let briefDraft = null; // unsaved brief edits survive re-renders
+let shareUrl = null; // shown once, right after the link is made; only its hash is stored
+let newAnswers = 0; // client answers since the last visit, counted on page load
 
 // ---------- Original request with quote highlights (Proof Check) ----------
 
@@ -90,12 +92,18 @@ function renderHeader() {
   document.title = `${excerpt(review.request_text, 50)} · BriefReady`;
   $('crumb').replaceChildren(h('a', { href: '/reviews' }, 'Reviews'), ` / ${shortDate(review.created_at)}`);
   $('title').textContent = excerpt(review.request_text);
-  const count = (label) => review.points.filter((p) => p.label === label).length;
+  $('title').lang = $('original').lang = review.language === 'mr' ? 'mr' : review.language === 'en' ? 'en' : 'hi';
+  const count = (label) => current().filter((p) => p.label === label).length;
   $('counts').replaceChildren(...['Confirmed', 'Unclear', 'Missing', 'Needs review']
     .filter((label) => count(label) > 0)
-    .map((label) => badge(label, `${count(label)} ${label}`)));
+    .map((label) => badge(label, `${count(label)} ${label}`)),
+    review.language !== 'en' && h('span', { class: 'tag' }, `${LANGUAGES[review.language]} · ${review.script} script`),
+    newAnswers > 0 && h('span', { class: 'badge b-new' }, `${newAnswers} new answer${newAnswers === 1 ? '' : 's'}`));
   $('tab-questions').textContent = `Questions ${review.questions.length}`;
 }
+
+// Points still in the brief: a point the client removed is shown on its own, never counted.
+const current = () => review.points.filter((p) => p.change !== 'removed');
 
 // ---------- Saving ----------
 
@@ -138,15 +146,31 @@ function editForm(p, card) {
   input.focus();
 }
 
+const LANGUAGES = { en: 'English', hi: 'Hindi', mr: 'Marathi', hinglish: 'Hinglish' };
+
+const CHANGES = { new: 'New', changed: 'Changed', unchanged: 'Unchanged', removed: 'Removed by client' };
+
+function changeNote(p) {
+  if (p.change === 'changed') {
+    return h('div', { class: 'conflict-quotes' },
+      h('span', {}, h('span', { class: 'tag' }, 'Before '), p.old_quote),
+      h('span', {}, h('span', { class: 'tag' }, 'Now '), p.quote ?? p.value));
+  }
+  return null;
+}
+
 function pointCard(p) {
   const key = `p${p.id}`;
-  const canSelect = p.source === 'request' && p.quote && (p.label === 'Confirmed' || p.label === 'Unclear');
+  const canSelect = p.change !== 'removed' && p.source === 'request' && p.quote && (p.label === 'Confirmed' || p.label === 'Unclear');
   const card = h('article', {
     class: `card point${selected === key ? ' is-selected' : ''}`,
     ...(canSelect && { 'data-key': key, tabindex: '0', role: 'button', 'aria-pressed': String(selected === key) }),
   },
-  h('div', { class: 'point-top' }, h('span', { class: 'tag' }, p.field), badge(p.label)),
+  h('div', { class: 'point-top' }, h('span', { class: 'tag' }, p.field),
+    h('span', { class: 'counts' }, p.change && h('span', { class: `badge b-change-${p.change}` }, CHANGES[p.change]), badge(p.label))),
+  changeNote(p),
   h('p', { class: `point-value${p.label !== 'Confirmed' || p.value === TBC ? ' is-tbc' : ''}` }, p.value || TBC),
+  p.summary && p.summary !== p.value && h('p', { class: 'summary', lang: 'en' }, h('span', { class: 'tag' }, 'English '), p.summary),
   ...sourceNote(p),
   h('div', { class: 'point-foot' },
     h('span'),
@@ -197,9 +221,11 @@ function renderPoints() {
   const cards = [];
   for (const group of ORDER) {
     if (group === 'conflicts') cards.push(...review.conflicts.map(conflictCard));
-    else cards.push(...review.points.filter((p) => p.label === group).map(pointCard));
+    else cards.push(...current().filter((p) => p.label === group).map(pointCard));
   }
   if (!review.conflicts.length) cards.push(h('p', { class: 'muted' }, 'No conflicts found. Please still check yourself.'));
+  const removed = review.points.filter((p) => p.change === 'removed');
+  if (removed.length) cards.push(h('p', { class: 'label' }, 'Removed by client · not in the brief'), ...removed.map(pointCard));
   return h('div', { class: 'stack' }, cards);
 }
 
@@ -235,10 +261,54 @@ function questionItem(q, index) {
       form));
 }
 
+// ---------- Client Answer Link ----------
+
+async function makeLink() {
+  if (review.share_expires_at && !confirm('Make a new link? The old link stops working.')) return;
+  try {
+    const { share_token: token, ...updated } = await api('POST', `${path}/share`);
+    review = updated;
+    shareUrl = `${location.origin}/answer#${token}`;
+    render();
+    flash(status, 'Link ready. Copy it and send it to your client.');
+  } catch (err) {
+    setStatus(status, err.message, true);
+  }
+}
+
+function shareCard() {
+  const copyStatus = h('span', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  const live = Boolean(review.share_expires_at);
+  const until = live && parseDate(review.share_expires_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return h('section', { class: 'card share', 'aria-label': 'Client answer link' },
+    h('p', { class: 'label' }, 'Client answer link'),
+    h('p', { class: 'muted' }, live
+      ? `On until ${until}. Your client sees only the open questions, without an account.`
+      : 'Make a private link. Your client sees only the open questions and types answers, without an account. It lasts 7 days.'),
+    shareUrl && live && h('div', { class: 'share-row' },
+      h('input', { class: 'input', value: shareUrl, readonly: true, 'aria-label': 'Client link', onfocus: (e) => e.target.select() }),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
+        try {
+          await copyText(shareUrl);
+          flash(copyStatus, '✓ Copied');
+        } catch {
+          setStatus(copyStatus, 'Copy failed. Select the link instead.', true);
+        }
+      } }, 'Copy link'), copyStatus),
+    live && !shareUrl && h('p', { class: 'tag' }, 'The link is shown only once. Make a new one if you lost it.'),
+    h('div', { class: 'share-row' },
+      h('button', { type: 'button', class: 'btn btn-outline', onclick: makeLink }, live ? 'Make a new link' : 'Make client link'),
+      live && h('button', { type: 'button', class: 'btn btn-ghost btn-danger', onclick: () => {
+        shareUrl = null;
+        save('DELETE', '/share', undefined, 'Link turned off.');
+      } }, 'Turn off link')));
+}
+
 function renderQuestions() {
   if (!review.questions.length) return h('p', { class: 'muted' }, 'No questions. Check the points before you start.');
   const copyStatus = h('span', { class: 'status', role: 'status', 'aria-live': 'polite' });
   return h('div', {},
+    shareCard(),
     h('div', { class: 'q-head' },
       h('p', { class: 'muted' }, 'Prioritised. Send these to your client.'),
       h('span', {}, copyStatus, ' ', h('button', {
@@ -257,6 +327,38 @@ function renderQuestions() {
 }
 
 // ---------- Brief tab ----------
+
+let versions = null; // loaded when the user opens the history
+
+function historySection() {
+  const body = h('div', { class: 'stack' });
+  const show = async () => {
+    try {
+      ({ versions } = await api('GET', `${path}/versions`));
+    } catch (err) {
+      return setStatus(status, err.message, true);
+    }
+    body.replaceChildren(h('ol', { class: 'history' }, versions.map((v) => {
+      const preview = h('pre', { class: 'history-brief', hidden: true }, v.brief);
+      return h('li', {},
+        h('div', { class: 'history-row' },
+          h('span', {}, h('strong', {}, `Version ${v.id}`), ` · ${v.reason} · `,
+            parseDate(v.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })),
+          h('span', {},
+            h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { preview.hidden = !preview.hidden; } }, 'View'),
+            v.brief !== review.brief && h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => {
+              if (!confirm(`Restore version ${v.id}? The current brief is kept in the history.`)) return;
+              briefDraft = null;
+              versions = null;
+              save('POST', `/versions/${v.id}/restore`, undefined, `Version ${v.id} restored.`);
+            } }, 'Restore'))),
+        preview);
+    })));
+  };
+  if (versions) queueMicrotask(show); // keep the list open across re-renders, with fresh data
+  else body.append(h('button', { type: 'button', class: 'btn btn-outline', onclick: show }, 'Show history'));
+  return h('section', { class: 'card checklist', 'aria-label': 'Brief history' }, h('p', { class: 'label' }, 'Brief history'), body);
+}
 
 function renderBrief() {
   const area = h('textarea', { class: 'textarea', id: 'brief-text', spellcheck: 'true' }, briefDraft ?? review.brief);
@@ -280,6 +382,17 @@ function renderBrief() {
     review.brief_edited && !review.brief_stale && h('p', { class: 'notice' },
       h('span', { 'aria-hidden': 'true' }, '!'), 'You edited this brief. New answers won\'t overwrite it without asking.'),
     h('div', { class: 'field' },
+      h('label', { for: 'brief-lang' }, 'Brief language'),
+      h('select', { class: 'input select', id: 'brief-lang', onchange: (e) => {
+        if (review.brief_edited && !confirm('Your edited brief stays as it is. Rebuild it later to use the new language. Continue?')) {
+          e.target.value = review.brief_lang;
+          return;
+        }
+        briefDraft = null;
+        save('PUT', '/brief-language', { lang: e.target.value }, 'Brief language changed.');
+      } }, [['en', 'English'], ['hi', 'हिन्दी (Hindi)'], ['mr', 'मराठी (Marathi)']].map(([value, name]) =>
+        h('option', { value, selected: review.brief_lang === value }, name)))),
+    h('div', { class: 'field' },
       h('label', { for: 'brief-text' }, 'Brief (editable)'),
       area),
     h('div', { class: 'brief-actions' },
@@ -299,12 +412,38 @@ function renderBrief() {
         },
       }, 'Copy brief'),
       briefStatus),
+    historySection(),
     h('section', { class: 'card checklist', 'aria-label': 'Checklist' },
       h('p', { class: 'label' }, 'Checklist · confirmed items only'),
       items.length
         ? h('ul', {}, items.map((p) => h('li', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox' }), p.value))))
         : h('p', { class: 'muted' }, 'Nothing confirmed yet.')));
 }
+
+// ---------- Revised request (Change Tracking) ----------
+
+$('revise-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const box = $('revise-text');
+  const button = e.submitter;
+  if (box.value.trim().length < 20) return setStatus(status, 'Paste the revised request (at least 20 characters).', true);
+  button.disabled = true;
+  setStatus(status, 'Comparing with the current brief…');
+  try {
+    review = await api('POST', `${path}/revise`, { text: box.value });
+    box.value = '';
+    $('revise').open = false;
+    selected = null;
+    versions = null;
+    tab = 'points';
+    render();
+    flash(status, 'Compared. Check the New, Changed and Removed points.');
+  } catch (err) {
+    setStatus(status, err.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 // ---------- Tabs and page ----------
 
@@ -334,6 +473,8 @@ $('delete').addEventListener('click', async () => {
 
 try {
   review = await api('GET', path);
+  newAnswers = review.new_answers;
+  if (newAnswers > 0) tab = 'questions';
   setStatus(status, '');
   $('review').hidden = false;
   render();

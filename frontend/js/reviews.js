@@ -16,7 +16,8 @@ function counts(r) {
     r.confirmed > 0 && badge('Confirmed', String(r.confirmed)),
     r.unclear > 0 && badge('Unclear', String(r.unclear)),
     r.missing > 0 && badge('Missing', String(r.missing)),
-    r.needs_review > 0 && badge('Needs review', String(r.needs_review)));
+    r.needs_review > 0 && badge('Needs review', String(r.needs_review)),
+    r.new_answers > 0 && h('span', { class: 'badge b-new' }, `${r.new_answers} new answer${r.new_answers === 1 ? '' : 's'}`));
 }
 
 async function remove(review) {

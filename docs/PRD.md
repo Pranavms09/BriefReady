@@ -33,6 +33,11 @@ Turn one pasted request into an editable brief that never presents an assumption
 | I1 | Proof Check | Clicking a point highlights its quote. An unmatched quote becomes "Needs review" |
 | I2 | Answer and Update | A typed client reply makes the point Confirmed, marked "from client reply", and updates brief and checklist |
 | I3 | Conflict Finder | Two clashing quotes are shown with one question |
+| I4 | Client Answer Link | A private 7-day link shows the client only open questions; answers pass the same checks and never overwrite Confirmed facts; "New answers" badge |
+| I5 | Change Tracking | A revised request marks points New, Changed, Unchanged or Removed by client; a changed Confirmed fact becomes Unclear in a conflict; brief versions can be restored |
+| I6 | Hindi, Marathi, Hinglish | Requests work as pasted; quotes highlighted in the original script with an English summary; brief in English, Hindi or Marathi |
+
+Details: [EXTENSIONS.md](EXTENSIONS.md).
 
 ## 6. Missing-field checklist
 Always check: goal, pages/screens, features, content provider, design preference, deadline, budget, definition of done.

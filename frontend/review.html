@@ -41,8 +41,17 @@
       </div>
       <div class="review-grid">
         <section class="card original" aria-labelledby="original-label">
-          <p class="label" id="original-label">Original request · never changed</p>
+          <p class="label" id="original-label">Client request · read only</p>
           <div class="original-text" id="original"></div>
+          <details class="revise" id="revise">
+            <summary>Client sent a revised request?</summary>
+            <form class="stack" id="revise-form">
+              <label class="sr-only" for="revise-text">Revised client request</label>
+              <textarea class="textarea" id="revise-text" rows="6" maxlength="5000" placeholder="Paste the new version here"></textarea>
+              <p class="tag">Compared with the current brief. Changed confirmed facts go back to Unclear.</p>
+              <div><button type="submit" class="btn btn-outline">Compare</button></div>
+            </form>
+          </details>
         </section>
         <section>
           <div class="tabs" role="tablist" aria-label="Review">

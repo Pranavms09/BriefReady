@@ -1,29 +1,32 @@
 # BriefReady: Progress
 
 ## Current objective
-Hackathon submission: live demo, README with flowcharts, GitHub About filled in.
+Ship the three improvements: Client Answer Link, Change Tracking, Hindi/Marathi/Hinglish requests ([docs/EXTENSIONS.md](docs/EXTENSIONS.md)).
 
 ## Completed
-- Backend, frontend and all milestones in `docs/DESIGN.md` §3.
-- Analysis hardening: one point per fact, exact short quotes, vague and undecided wording, instruction text, goal reuse, conflict locking and resolving, typed AI errors with one retry for temporary failures.
+- Backend, frontend and all milestones in `docs/DESIGN.md` §3; analysis hardening.
 - Deployed 2026-12-03: https://briefready.pranavms4848.workers.dev (D1 `briefready` `55b473be-…`, secret `GEMINI_API_KEY`, cron `0 3 * * *`).
+- 2026-12-12, on branch `briefready-setup`, not deployed:
+  - Client Answer Link: hashed 7-day token, public open-questions page, New answers badge.
+  - Change Tracking: revise route, New/Changed/Unchanged/Removed, conflicts for changed Confirmed facts, brief versions with restore.
+  - Hindi, Marathi, Hinglish: language and script detection, English summaries, NFC quote check, word lists, instruction checks, brief language.
 
-## Verified test results (2026-12-03)
-- `npm test`: 74 passed.
-- Live Gemini runs on the bakery and tuition samples: conflicts found, undecided and instruction details Unclear, content dates under "Content due".
-- Deployed site: `/health` 200, pages 200, `/api/analyse` 401 without token, unknown path 404, CSP, `nosniff` and `no-referrer` headers present, landing page loads with no console errors.
-- Firebase Auth answers sign-in requests (Authentication turned on).
+## Verified test results (2026-12-12)
+- `npm test`: 95 passed (74 before).
+- Local Worker: migrations 0002–0004 applied to local D1; client link page loads, a Hindi answer saves, point Confirmed, brief rebuilt, `new_answers` 1, no console errors.
 
 ## Not yet verified
-- Real sign-in and one full analysis on the deployed site (needs the user to sign in).
-- Worker domain in Firebase Authorized domains (console only; Google sign-in needs it).
-- Anonymous sign-in off in the Firebase console.
+- Review page UI for the new features in a signed-in browser (share card, revise box, change badges, history, language select).
+- Live Gemini runs on Hindi, Marathi and Hinglish requests (English summaries, original-script quotes).
+- Production D1 migrations 0002–0004 and deploy.
+- Earlier items: Firebase Authorized domains, anonymous sign-in off, `docs/SECURITY.md` §7 on the live site.
 
 ## Open items
-- Undecided and instruction checks cover listed phrases only, per sentence.
+- Undecided, vague and instruction checks cover listed phrases only.
+- Language detection uses common marker words.
 - Long Gemini overloads still fail after one retry.
 
 ## Next actions
-1. User adds `briefready.pranavms4848.workers.dev` to Firebase Authorized domains.
-2. User signs in on the live site and runs the example request.
-3. Tick `docs/SECURITY.md` §7 items on the deployed site.
+1. User signs in locally and checks the new review-page controls.
+2. Live Gemini run on a Hindi, a Marathi and a Hinglish sample; add fixtures.
+3. User runs migrations 0002–0004 with `--remote`, then `npm run deploy`.

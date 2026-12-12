@@ -4,6 +4,12 @@ CREATE TABLE IF NOT EXISTS reviews (
     request_text TEXT NOT NULL,
     brief TEXT NOT NULL DEFAULT '',
     brief_edited INTEGER NOT NULL DEFAULT 0,
+    share_token_hash TEXT,
+    share_expires_at TEXT,
+    new_answers INTEGER NOT NULL DEFAULT 0,
+    language TEXT NOT NULL DEFAULT 'en',
+    script TEXT NOT NULL DEFAULT 'Latin',
+    brief_lang TEXT NOT NULL DEFAULT 'en',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -20,6 +26,9 @@ CREATE TABLE IF NOT EXISTS points (
     source TEXT NOT NULL DEFAULT 'request' CHECK (source IN
         ('request','client_reply','user_edit')),
     conflict_id INTEGER,
+    change TEXT CHECK (change IN ('new','changed','unchanged','removed')),
+    old_quote TEXT,
+    summary TEXT,
     PRIMARY KEY (review_id, id)
 );
 
@@ -42,5 +51,15 @@ CREATE TABLE IF NOT EXISTS conflicts (
     PRIMARY KEY (review_id, id)
 );
 
+CREATE TABLE IF NOT EXISTS brief_versions (
+    review_id TEXT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    id INTEGER NOT NULL,
+    brief TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (review_id, id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_reviews_user ON reviews(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_reviews_created ON reviews(created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_share ON reviews(share_token_hash);

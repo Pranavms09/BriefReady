@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Answer questions · BriefReady</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/answer.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner"><span class="wordmark">BriefReady</span></div>
+  </header>
+  <main class="page client-page">
+    <div class="page-head">
+      <p class="label">Questions about your project</p>
+      <h1 class="h1">A few things to confirm</h1>
+      <p class="lead">Type an answer under each question and press Send. You can skip any you are not sure about yet.</p>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite">Loading questions…</p>
+    <ol class="questions" id="list" hidden></ol>
+  </main>
+</body>
+</html>
