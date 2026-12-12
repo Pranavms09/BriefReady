@@ -92,10 +92,12 @@ function renderHeader() {
   document.title = `${excerpt(review.request_text, 50)} · BriefReady`;
   $('crumb').replaceChildren(h('a', { href: '/reviews' }, 'Reviews'), ` / ${shortDate(review.created_at)}`);
   $('title').textContent = excerpt(review.request_text);
+  $('title').lang = $('original').lang = review.language === 'mr' ? 'mr' : review.language === 'en' ? 'en' : 'hi';
   const count = (label) => current().filter((p) => p.label === label).length;
   $('counts').replaceChildren(...['Confirmed', 'Unclear', 'Missing', 'Needs review']
     .filter((label) => count(label) > 0)
     .map((label) => badge(label, `${count(label)} ${label}`)),
+    review.language !== 'en' && h('span', { class: 'tag' }, `${LANGUAGES[review.language]} · ${review.script} script`),
     newAnswers > 0 && h('span', { class: 'badge b-new' }, `${newAnswers} new answer${newAnswers === 1 ? '' : 's'}`));
   $('tab-questions').textContent = `Questions ${review.questions.length}`;
 }
@@ -144,6 +146,8 @@ function editForm(p, card) {
   input.focus();
 }
 
+const LANGUAGES = { en: 'English', hi: 'Hindi', mr: 'Marathi', hinglish: 'Hinglish' };
+
 const CHANGES = { new: 'New', changed: 'Changed', unchanged: 'Unchanged', removed: 'Removed by client' };
 
 function changeNote(p) {
@@ -166,6 +170,7 @@ function pointCard(p) {
     h('span', { class: 'counts' }, p.change && h('span', { class: `badge b-change-${p.change}` }, CHANGES[p.change]), badge(p.label))),
   changeNote(p),
   h('p', { class: `point-value${p.label !== 'Confirmed' || p.value === TBC ? ' is-tbc' : ''}` }, p.value || TBC),
+  p.summary && p.summary !== p.value && h('p', { class: 'summary', lang: 'en' }, h('span', { class: 'tag' }, 'English '), p.summary),
   ...sourceNote(p),
   h('div', { class: 'point-foot' },
     h('span'),
@@ -376,6 +381,17 @@ function renderBrief() {
         }, 'Rebuild brief')))),
     review.brief_edited && !review.brief_stale && h('p', { class: 'notice' },
       h('span', { 'aria-hidden': 'true' }, '!'), 'You edited this brief. New answers won\'t overwrite it without asking.'),
+    h('div', { class: 'field' },
+      h('label', { for: 'brief-lang' }, 'Brief language'),
+      h('select', { class: 'input select', id: 'brief-lang', onchange: (e) => {
+        if (review.brief_edited && !confirm('Your edited brief stays as it is. Rebuild it later to use the new language. Continue?')) {
+          e.target.value = review.brief_lang;
+          return;
+        }
+        briefDraft = null;
+        save('PUT', '/brief-language', { lang: e.target.value }, 'Brief language changed.');
+      } }, [['en', 'English'], ['hi', 'हिन्दी (Hindi)'], ['mr', 'मराठी (Marathi)']].map(([value, name]) =>
+        h('option', { value, selected: review.brief_lang === value }, name)))),
     h('div', { class: 'field' },
       h('label', { for: 'brief-text' }, 'Brief (editable)'),
       area),

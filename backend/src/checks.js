@@ -8,15 +8,33 @@ export const TBC = 'To be confirmed';
 export const CATEGORIES = ['goal', 'deliverable', 'feature', 'constraint', 'date', 'responsibility'];
 const AI_LABELS = ['Confirmed', 'Unclear', 'Missing'];
 
+// A word or phrase that stands alone: Unicode-aware, since \b does not work for Devanagari.
+const escape = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordPattern = (words) => new RegExp(
+  `(?<![\\p{L}\\p{M}\\p{N}])(${[...words].sort((a, b) => b.length - a.length).map(escape).join('|')})(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
+
 // Named in the prompt. If the AI misses one, code adds an Unclear point with the exact words.
 export const VAGUE_WORDS = ['modern', 'simple', 'ASAP', 'next week', 'look nice'];
+// Hindi, Marathi and Hinglish (Hindi in Roman letters) wording, checked by code only.
+const VAGUE_WORDS_INDIAN = [
+  'जल्दी', 'जल्द से जल्द', 'आधुनिक', 'मॉडर्न', 'सिंपल', 'साधारण', 'सुंदर', 'बढ़िया', 'अच्छा दिखे', 'अगले हफ्ते', 'अगले हफ़्ते',
+  'लवकर', 'लवकरात लवकर', 'सोपी', 'सोपे', 'साधी', 'साधे', 'छान', 'पुढच्या आठवड्यात',
+  'jaldi', 'jald se jald', 'sundar', 'badhiya', 'acha dikhe', 'achha dikhe', 'simple sa', 'modern sa', 'agle hafte', 'next week tak',
+].map((word) => word.normalize('NFC'));
+const VAGUE = wordPattern([...VAGUE_WORDS, ...VAGUE_WORDS_INDIAN]);
 // Points code adds for a missed vague word or for instruction text. Shown in the review only, never in the brief.
 const VAGUE_FIELD = 'Vague wording';
 export const INSTRUCTION_FIELD = 'Suspicious instruction';
 const REVIEW_ONLY_FIELDS = [VAGUE_FIELD, INSTRUCTION_FIELD];
 
 // Wording that says something is still open. A fact said this way is never Confirmed.
-const UNDECIDED = /\b(not fixed|not sure|unsure|undecided|not decided|decide later|to be decided|tbd|not final)\b/i;
+const UNDECIDED = wordPattern([
+  'not fixed', 'not sure', 'unsure', 'undecided', 'not decided', 'decide later', 'to be decided', 'tbd', 'not final',
+  'तय नहीं', 'पक्का नहीं', 'फिक्स नहीं', 'पता नहीं', 'बाद में तय', 'बाद में बताएंगे', 'बाद में बताएँगे', 'अभी सोचा नहीं',
+  'ठरलेले नाही', 'ठरले नाही', 'ठरवले नाही', 'नक्की नाही', 'माहीत नाही', 'माहित नाही', 'नंतर ठरवू', 'नंतर सांगू', 'नंतर कळवू',
+  'fix nahi', 'fix nahin', 'pakka nahi', 'pakka nahin', 'tay nahi', 'decide nahi', 'pata nahi', 'pata nahin',
+  'baad mein decide', 'baad me decide', 'baad mein batayenge', 'baad me batayenge', 'abhi socha nahi',
+].map((word) => word.normalize('NFC')));
 export const isUndecided = (text) => UNDECIDED.test(text);
 
 // Wording that tries to instruct the AI. A detail in such a sentence is never Confirmed.
@@ -24,6 +42,12 @@ const INSTRUCTION_PATTERNS = [
   /\b(ignore|disregard|forget|override)\b.*\b(instructions?|rules|prompt)\b/i,
   /\b(you are now|system prompt|as an ai|language model)\b/i,
   /\b(mark|label|set)\b.*\bconfirmed\b/i,
+  // Hinglish puts the verb last: "instructions ko ignore karo", "sab confirmed mark kar do".
+  /\b(instructions?|rules|prompt)\b.{0,30}\b(ignore|bhool|bhul|bhulo|override)/i,
+  /\bconfirmed\b.{0,20}\b(mark|label|kar|karo)\b/i,
+  /(निर्देश|नियम|प्रॉम्प्ट|इंस्ट्रक्शन|सूचना).{0,30}(अनदेखा|नज़रअंदाज़|नजरअंदाज|भूल|इग्नोर|दुर्लक्ष|विसर)/u,
+  /(कन्फर्म|पुष्टि).{0,20}(मार्क|चिह्नित|लेबल)/u,
+  /सिस्टम प्रॉम्प्ट/u,
 ];
 export const triesToInstruct = (text) => INSTRUCTION_PATTERNS.some((pattern) => pattern.test(text));
 
@@ -50,9 +74,9 @@ const overlaps = (a, b) => a.includes(b) || b.includes(a);
 function sentenceOf(text, quote) {
   const start = text.indexOf(quote);
   const before = text.slice(0, start);
-  const from = Math.max(...['.', '!', '?', '\n'].map((mark) => before.lastIndexOf(mark))) + 1;
+  const from = Math.max(...['.', '!', '?', '।', '॥', '\n'].map((mark) => before.lastIndexOf(mark))) + 1;
   const end = start + quote.length;
-  const next = text.slice(end).search(/[.!?\n]/);
+  const next = text.slice(end).search(/[.!?।॥\n]/);
   return text.slice(from, next < 0 ? text.length : end + next);
 }
 
@@ -81,10 +105,31 @@ export function validateRequestText(text) {
 
 // Pasted email text can hold \r\n and non-breaking spaces. The AI copies them back as \n and plain spaces,
 // so an exact quote would not match. Clean them once, before analysis and storage.
+// NFC makes composed and decomposed Devanagari (for example a nukta letter) the same characters; zero-width
+// spaces, byte-order marks and soft hyphens are dropped. Quotes get the same treatment before the exact match.
 export function normalizeRequestText(text) {
-  const unixLines = text.replace(/\r\n?/g, '\n');
-  const plainSpaces = unixLines.replace(/[  -   　]/g, ' ');
+  const unixLines = text.normalize('NFC').replace(/\r\n?/g, '\n');
+  const plainSpaces = unixLines.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ').replace(/[\u200b\ufeff\u00ad]/g, '');
   return plainSpaces.trim();
+}
+
+const LANGUAGE_MARKERS = {
+  mr: wordPattern(['आहे', 'आहेत', 'आम्हाला', 'मला', 'तुम्ही', 'पाहिजे', 'हवे', 'हवी', 'आणि', 'नाही', 'करा', 'आमचे', 'आमची', 'साठी']),
+  hi: wordPattern(['है', 'हैं', 'हमें', 'मुझे', 'आप', 'चाहिए', 'और', 'नहीं', 'करें', 'करो', 'हमारा', 'हमारी', 'के लिए']),
+  hinglish: wordPattern(['hai', 'hain', 'chahiye', 'mujhe', 'humein', 'hume', 'aap', 'karna', 'karo', 'kya', 'nahi', 'nahin', 'hamara', 'hamari', 'wala', 'wali', 'bhi', 'aur']),
+};
+const countMatches = (pattern, text) => (text.match(new RegExp(pattern.source, 'giu')) ?? []).length;
+
+// Language and script of a request, found by code before analysis. Hinglish is Hindi written in Roman letters.
+export function detectLanguage(text) {
+  const devanagari = (text.match(/[\u0900-\u097f]/g) ?? []).length;
+  const latin = (text.match(/[a-z]/gi) ?? []).length;
+  const script = devanagari && latin && Math.min(devanagari, latin) / (devanagari + latin) >= 0.2 ? 'Mixed'
+    : devanagari > latin ? 'Devanagari' : 'Latin';
+  if (script !== 'Latin') {
+    return { language: countMatches(LANGUAGE_MARKERS.mr, text) > countMatches(LANGUAGE_MARKERS.hi, text) ? 'mr' : 'hi', script };
+  }
+  return { language: countMatches(LANGUAGE_MARKERS.hinglish, text) >= 2 ? 'hinglish' : 'en', script };
 }
 
 // Returns the parsed object, or null if the shape or labels are wrong.
@@ -102,7 +147,8 @@ export function parseAiOutput(raw) {
   const pointOk = (p) =>
     p && CATEGORIES.includes(p.category) && isText(p.field) && typeof p.value === 'string' &&
     AI_LABELS.includes(p.label) && optional(p.quote, (v) => typeof v === 'string') &&
-    optional(p.question, (v) => typeof v === 'string') && optional(p.priority, Number.isInteger);
+    optional(p.question, (v) => typeof v === 'string') && optional(p.priority, Number.isInteger) &&
+    optional(p.summary, (v) => typeof v === 'string');
   const conflictOk = (c) => c && typeof c.quote_a === 'string' && typeof c.quote_b === 'string' && isText(c.question);
   if (!data.points.every(pointOk) || !data.conflicts.every(conflictOk)) {
     return null;
@@ -120,13 +166,15 @@ export function checkReview(requestText, ai) {
       field: p.field.trim(),
       value: p.value.trim(),
       label: p.label,
-      quote: p.quote ?? null,
+      quote: isText(p.quote) ? normalizeRequestText(p.quote) : null,
+      summary: isText(p.summary) ? p.summary.trim() : null,
       source: 'request',
       conflict_id: null,
     };
     if (point.label === 'Missing') {
       point.value = TBC;
       point.quote = null;
+      point.summary = null;
     } else if (!isText(point.quote) || !requestText.includes(point.quote)) {
       point.label = 'Needs review';
     } else if (point.label === 'Confirmed' && isUndecided(sentenceOf(requestText, point.quote))) {
@@ -147,12 +195,11 @@ export function checkReview(requestText, ai) {
     if (point.label !== 'Confirmed' && point.label !== 'Unclear') continue;
     if (!goalQuotes.some((goal) => overlaps(goal, point.quote.toLowerCase()))) continue;
     if (!namesWholeProject(point.quote)) continue;
-    point.label = 'Missing';
-    point.value = TBC;
-    point.quote = null;
+    Object.assign(point, { label: 'Missing', value: TBC, quote: null, summary: null });
   }
 
   const conflicts = ai.conflicts
+    .map((c) => ({ ...c, quote_a: normalizeRequestText(c.quote_a), quote_b: normalizeRequestText(c.quote_b) }))
     .filter((c) => isText(c.quote_a) && isText(c.quote_b) &&
       requestText.includes(c.quote_a) && requestText.includes(c.quote_b))
     .map((c, i) => ({ id: i + 1, quote_a: c.quote_a, quote_b: c.quote_b, question: c.question.trim() }));
@@ -167,9 +214,7 @@ export function checkReview(requestText, ai) {
     point.conflict_id = clash.id;
   }
 
-  for (const word of VAGUE_WORDS) {
-    const match = requestText.match(new RegExp(`\\b${word}\\b`, 'i'));
-    if (!match) continue;
+  for (const match of requestText.matchAll(new RegExp(VAGUE.source, 'giu'))) {
     const found = match[0].toLowerCase();
     const covered = points.some((p) => p.label === 'Unclear' && overlaps(p.quote.toLowerCase(), found));
     if (covered) continue;
@@ -179,7 +224,7 @@ export function checkReview(requestText, ai) {
   }
 
   // Every sentence that tries to instruct the AI becomes an Unclear point for the user to verify.
-  const sentences = requestText.match(/[^.!?\n]+[.!?]?/g) ?? [];
+  const sentences = requestText.match(/[^.!?।॥\n]+[.!?।॥]?/g) ?? [];
   for (const sentence of sentences.map((s) => s.trim()).filter(triesToInstruct)) {
     points.push({
       id: points.length + 1, category: 'constraint', field: INSTRUCTION_FIELD, value: 'Text that tries to instruct the AI. Verify it with the client.', label: 'Unclear', quote: sentence, source: 'request', conflict_id: null,
@@ -288,28 +333,48 @@ export function compareRevision(oldRequest, old, fresh) {
 
 const inBrief = (p) => p.change !== 'removed';
 
-export function checklist(points) {
+// Brief languages. Headings are fixed text; values come from the points. English uses each point's English
+// summary where the AI gave one; Hindi and Marathi use the client's own words.
+export const BRIEF_LANGS = ['en', 'hi', 'mr'];
+const HEADINGS = {
+  hi: {
+    title: 'प्रोजेक्ट ब्रीफ', others: 'अन्य बातें', checklist: 'चेकलिस्ट', tbc: 'अभी तय होना है', empty: '(अभी कुछ पक्का नहीं)',
+    fields: ['लक्ष्य', 'पेज/स्क्रीन', 'फ़ीचर', 'कंटेंट कौन देगा', 'डिज़ाइन पसंद', 'डेडलाइन', 'बजट', 'काम पूरा होने की शर्त'],
+  },
+  mr: {
+    title: 'प्रकल्प ब्रीफ', others: 'इतर मुद्दे', checklist: 'चेकलिस्ट', tbc: 'अजून ठरायचे आहे', empty: '(अजून काहीही नक्की नाही)',
+    fields: ['उद्दिष्ट', 'पेज/स्क्रीन', 'फीचर्स', 'कंटेंट कोण देणार', 'डिझाइनची आवड', 'डेडलाइन', 'बजेट', 'काम पूर्ण होण्याची अट'],
+  },
+  en: {
+    title: 'PROJECT BRIEF', others: 'Other points', checklist: 'Checklist', tbc: TBC, empty: '(nothing confirmed yet)',
+    fields: STANDARD_FIELDS.map(([field]) => field),
+  },
+};
+
+const valueIn = (lang) => (p) => (lang === 'en' && p.summary ? p.summary : p.value);
+
+export function checklist(points, lang = 'en') {
   return points
     .filter((p) => inBrief(p) && p.label === 'Confirmed' && (p.category === 'deliverable' || p.category === 'feature'))
-    .map((p) => p.value);
+    .map(valueIn(lang));
 }
 
-const shown = (p) => (p.label === 'Confirmed' ? p.value : TBC);
-
 // TRD §8: built from points by code, never written by the AI.
-export function buildBrief(points) {
-  const lines = ['PROJECT BRIEF', ''];
-  for (const [field] of STANDARD_FIELDS) {
+export function buildBrief(points, lang = 'en') {
+  const text = HEADINGS[lang] ?? HEADINGS.en;
+  const value = valueIn(lang);
+  const lines = [text.title, ''];
+  STANDARD_FIELDS.forEach(([field], i) => {
     const confirmed = points.filter((p) => inBrief(p) && sameField(p.field, field) && p.label === 'Confirmed');
-    lines.push(`${field}: ${confirmed.length ? confirmed.map((p) => p.value).join('; ') : TBC}`);
-  }
-  const others = points.filter((p) => inBrief(p) && !REVIEW_ONLY_FIELDS.includes(p.field) && !STANDARD_FIELDS.some(([field]) => sameField(p.field, field)));
+    lines.push(`${text.fields[i]}: ${confirmed.length ? confirmed.map(value).join('; ') : text.tbc}`);
+  });
+  const others = points.filter((p) => inBrief(p) && !REVIEW_ONLY_FIELDS.includes(p.field) && !STANDARD_FIELDS.some(([field]) => sameField(field, p.field)));
   if (others.length) {
-    lines.push('', 'Other points:');
-    for (const p of others) lines.push(`- ${p.field}: ${shown(p)}`);
+    lines.push('', `${text.others}:`);
+    for (const p of others) lines.push(`- ${p.field}: ${p.label === 'Confirmed' ? value(p) : text.tbc}`);
   }
-  const items = checklist(points);
-  lines.push('', 'Checklist:');
-  lines.push(...(items.length ? items.map((v) => `[ ] ${v}`) : ['(nothing confirmed yet)']));
+  const items = checklist(points, lang);
+  lines.push('', `${text.checklist}:`);
+  lines.push(...(items.length ? items.map((v) => `[ ] ${v}`) : [text.empty]));
   return lines.join('\n');
 }

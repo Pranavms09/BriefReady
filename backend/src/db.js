@@ -17,10 +17,10 @@ export async function hashToken(token) {
 // Returns the full review, or null if it does not exist, is expired or belongs to someone else.
 export async function loadReview(db, id, uid) {
   const [review, points, questions, conflicts] = await db.batch([
-    db.prepare(`SELECT id, request_text, brief, brief_edited, created_at, new_answers,
+    db.prepare(`SELECT id, request_text, brief, brief_edited, created_at, new_answers, language, script, brief_lang,
                 CASE WHEN share_expires_at > datetime('now') THEN share_expires_at END AS share_expires_at FROM reviews
                 WHERE id = ? AND user_id = ? AND ${ACTIVE}`).bind(id, uid),
-    db.prepare(`SELECT id, category, field, value, label, quote, source, conflict_id, change, old_quote FROM points
+    db.prepare(`SELECT id, category, field, value, label, quote, source, conflict_id, change, old_quote, summary FROM points
                 WHERE review_id = ? ORDER BY id`).bind(id),
     db.prepare(`SELECT id, point_id, text, priority, answer FROM questions
                 WHERE review_id = ? ORDER BY priority, id`).bind(id),
@@ -65,19 +65,19 @@ const childStmts = (db, id, { points, questions, conflicts }) => [
 ];
 
 // Saves a new review, its children and brief version 1 in one atomic batch.
-export async function insertReview(db, { id, uid, requestText, brief, ...children }) {
+export async function insertReview(db, { id, uid, requestText, language, script, brief, ...children }) {
   await db.batch([
-    db.prepare('INSERT INTO reviews (id, user_id, request_text, brief) VALUES (?, ?, ?, ?)')
-      .bind(id, uid, requestText, brief),
+    db.prepare('INSERT INTO reviews (id, user_id, request_text, language, script, brief) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, uid, requestText, language, script, brief),
     ...childStmts(db, id, children),
     ...addVersionStmts(db, id, brief, 'Analysed'),
   ]);
 }
 
 // Change Tracking: the revised request and its compared points replace the old children.
-export const reviseStmts = (db, id, requestText, children) => [
+export const reviseStmts = (db, id, { requestText, language, script }, children) => [
   ...['points', 'questions', 'conflicts'].map((table) => db.prepare(`DELETE FROM ${table} WHERE review_id = ?`).bind(id)),
-  db.prepare('UPDATE reviews SET request_text = ? WHERE id = ?').bind(requestText, id),
+  db.prepare('UPDATE reviews SET request_text = ?, language = ?, script = ? WHERE id = ?').bind(requestText, language, script, id),
   ...childStmts(db, id, children),
 ];
 
@@ -104,13 +104,13 @@ export async function listVersions(db, reviewId) {
 
 // Statement builders, so routes can combine changes into one batch.
 export const updatePointStmt = (db, reviewId, p) => db.prepare(
-  'UPDATE points SET value = ?, label = ?, quote = ?, source = ? WHERE review_id = ? AND id = ?',
-).bind(p.value, p.label, p.quote, p.source, reviewId, p.id);
+  'UPDATE points SET value = ?, label = ?, quote = ?, source = ?, summary = ? WHERE review_id = ? AND id = ?',
+).bind(p.value, p.label, p.quote, p.source, p.summary ?? null, reviewId, p.id);
 
 export const insertPointStmt = (db, reviewId, p) => db.prepare(
-  `INSERT INTO points (review_id, id, category, field, value, label, quote, source, conflict_id, change, old_quote)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-).bind(reviewId, p.id, p.category, p.field, p.value, p.label, p.quote, p.source, p.conflict_id ?? null, p.change ?? null, p.old_quote ?? null);
+  `INSERT INTO points (review_id, id, category, field, value, label, quote, source, conflict_id, change, old_quote, summary)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+).bind(reviewId, p.id, p.category, p.field, p.value, p.label, p.quote, p.source, p.conflict_id ?? null, p.change ?? null, p.old_quote ?? null, p.summary ?? null);
 
 // Resolving a conflict unlocks its points and removes it.
 export const unlinkConflictStmt = (db, reviewId, conflictId) => db.prepare(
@@ -128,6 +128,10 @@ export const answerQuestionStmt = (db, reviewId, questionId, answer) => db.prepa
 export const setBriefStmt = (db, reviewId, brief, edited) => db.prepare(
   'UPDATE reviews SET brief = ?, brief_edited = ? WHERE id = ?',
 ).bind(brief, edited ? 1 : 0, reviewId);
+
+export const setBriefLangStmt = (db, reviewId, lang) => db.prepare(
+  'UPDATE reviews SET brief_lang = ? WHERE id = ?',
+).bind(lang, reviewId);
 
 // Client Answer Link: one live link per review. A new link replaces the old one.
 export const setShareStmt = (db, reviewId, tokenHash) => db.prepare(

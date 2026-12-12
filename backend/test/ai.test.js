@@ -24,6 +24,16 @@ describe('generate', () => {
     expect(body.generationConfig.responseMimeType).toBe('application/json');
   });
 
+  it('passes the detected language after the request and asks for original-script quotes and English summaries', async () => {
+    const fetchMock = reply(200, { candidates: [{ content: { parts: [{ text: '{}' }] } }] });
+    vi.stubGlobal('fetch', fetchMock);
+    await generate('हमें वेबसाइट चाहिए', env, { language: 'hi', script: 'Devanagari' });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.contents[0].parts[1].text).toBe('Detected language: Hindi. Script: Devanagari.');
+    expect(body.systemInstruction.parts[0].text).toMatch(/Never translate or transliterate a quote/);
+    expect(body.generationConfig.responseSchema.properties.points.items.required).toContain('summary');
+  });
+
   it('asks for one point per fact, short exact quotes, vague words and feature details', async () => {
     const fetchMock = reply(200, { candidates: [{ content: { parts: [{ text: '{}' }] } }] });
     vi.stubGlobal('fetch', fetchMock);

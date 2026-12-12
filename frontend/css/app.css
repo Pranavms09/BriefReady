@@ -306,3 +306,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .history { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .history-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: 14px; }
 .history-brief { white-space: pre-wrap; font: 13px/1.5 var(--mono); background: var(--paper); border-radius: 6px; padding: 12px; margin: 6px 0 0; }
+
+/* Hindi, Marathi and Hinglish */
+:lang(hi), :lang(mr) { font-family: 'Hanken Grotesk', 'Noto Sans Devanagari', 'Mangal', system-ui, sans-serif; line-height: 1.8; }
+.summary { font-size: 15px; color: var(--muted); }
+.select { max-width: 280px; }

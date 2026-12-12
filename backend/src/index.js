@@ -4,7 +4,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { generate, AiError } from './ai.js';
 import { verifyIdToken } from './auth.js';
 import {
-  validateRequestText, normalizeRequestText, parseAiOutput, checkReview, compareRevision, buildBrief, typedLabel, triesToInstruct, insideInstruction,
+  validateRequestText, normalizeRequestText, detectLanguage, BRIEF_LANGS, parseAiOutput, checkReview, compareRevision, buildBrief, typedLabel, triesToInstruct, insideInstruction,
 } from './checks.js';
 import * as db from './db.js';
 
@@ -75,7 +75,7 @@ const verify = (requestText, p) =>
 const present = (review) => ({
   ...review,
   points: review.points.map((p) => ({ ...p, verify: verify(review.request_text, p) })),
-  brief_stale: review.brief_edited && review.brief !== buildBrief(review.points),
+  brief_stale: review.brief_edited && review.brief !== buildBrief(review.points, review.brief_lang),
 });
 
 const notFound = (c) => c.json({ error: 'Review not found.' }, 404);
@@ -89,7 +89,7 @@ function briefStmts(env, review, brief, edited, reason) {
 
 // Adds a brief rebuild to the changes unless the user has edited the brief (TRD §9).
 function withBrief(env, review, statements, reason) {
-  if (!review.brief_edited) statements.push(...briefStmts(env, review, buildBrief(review.points), false, reason));
+  if (!review.brief_edited) statements.push(...briefStmts(env, review, buildBrief(review.points, review.brief_lang), false, reason));
   return statements;
 }
 
@@ -111,7 +111,7 @@ function applyAnswer(env, review, question, answer, { keepConfirmed = false } = 
   question.answer = answer;
   const point = review.points.find((p) => p.id === question.point_id);
   if (point && !(keepConfirmed && point.label === 'Confirmed')) {
-    Object.assign(point, { value: answer, label: typedLabel(answer), quote: answer, source: 'client_reply' });
+    Object.assign(point, { value: answer, label: typedLabel(answer), quote: answer, summary: null, source: 'client_reply' });
     statements.push(db.updatePointStmt(env.DB, review.id, point));
   }
   return statements;
@@ -119,11 +119,11 @@ function applyAnswer(env, review, question, answer, { keepConfirmed = false } = 
 
 // Calls the AI and parses its reply. Retries once, after a pause, only for temporary failures.
 // Logs only the failure type and status: never the request text or the API key.
-async function analyse(requestText, env) {
+async function analyse(requestText, env, detected) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     let failure;
     try {
-      const ai = parseAiOutput(await generate(requestText, env));
+      const ai = parseAiOutput(await generate(requestText, env, detected));
       if (ai) return ai;
       failure = new AiError('bad_output');
     } catch (err) {
@@ -150,12 +150,13 @@ api.post('/analyse', async (c) => {
   if (!success) return c.json({ error: 'Too many analyses. Wait a minute and try again.' }, 429);
 
   const requestText = normalizeRequestText(body.text);
-  const ai = await analyse(requestText, c.env);
+  const detected = detectLanguage(requestText);
+  const ai = await analyse(requestText, c.env, detected);
   if (!ai) return c.json({ error: 'Analysis failed. Your text is still here. Try again.' }, 502);
 
   const checked = checkReview(requestText, ai);
   const id = db.newReviewId();
-  await db.insertReview(c.env.DB, { id, uid, requestText, brief: buildBrief(checked.points), ...checked });
+  await db.insertReview(c.env.DB, { id, uid, requestText, ...detected, brief: buildBrief(checked.points), ...checked });
   return c.json(present(await db.loadReview(c.env.DB, id, uid)), 201);
 });
 
@@ -180,7 +181,7 @@ api.patch('/reviews/:id/points/:pid', async (c) => {
   if (typeof body.value === 'string') {
     const value = body.value.trim();
     if (!value || value.length > MAX_VALUE) return c.json({ error: `Value must be 1 to ${MAX_VALUE} characters.` }, 400);
-    Object.assign(point, { value, label: typedLabel(value), quote: null, source: 'user_edit' });
+    Object.assign(point, { value, label: typedLabel(value), quote: null, summary: null, source: 'user_edit' });
   } else if (body.label === 'Unclear') {
     point.label = 'Unclear';
   } else {
@@ -249,8 +250,18 @@ api.put('/reviews/:id/brief', async (c) => {
 api.post('/reviews/:id/brief/rebuild', async (c) => {
   const review = await loadOwned(c);
   if (!review) return notFound(c);
-  await c.env.DB.batch(briefStmts(c.env, review, buildBrief(review.points), false, 'Rebuilt from points'));
+  await c.env.DB.batch(briefStmts(c.env, review, buildBrief(review.points, review.brief_lang), false, 'Rebuilt from points'));
   return c.json(present(await loadOwned(c)));
+});
+
+// The brief is rebuilt in the chosen language, unless the user has edited it.
+api.put('/reviews/:id/brief-language', async (c) => {
+  const review = await loadOwned(c);
+  if (!review) return notFound(c);
+  const { lang } = await readBody(c);
+  if (!BRIEF_LANGS.includes(lang)) return c.json({ error: `Brief language must be one of: ${BRIEF_LANGS.join(', ')}.` }, 400);
+  review.brief_lang = lang;
+  return saveChanges(c, review, [db.setBriefLangStmt(c.env.DB, review.id, lang)], 'Language changed');
 });
 
 api.get('/reviews/:id/versions', async (c) => {
@@ -264,7 +275,7 @@ api.post('/reviews/:id/versions/:vid/restore', async (c) => {
   if (!review) return notFound(c);
   const version = (await db.listVersions(c.env.DB, review.id)).find((v) => String(v.id) === c.req.param('vid'));
   if (!version) return c.json({ error: 'Version not found.' }, 404);
-  const edited = version.brief !== buildBrief(review.points);
+  const edited = version.brief !== buildBrief(review.points, review.brief_lang);
   await c.env.DB.batch(briefStmts(c.env, review, version.brief, edited, `Restored version ${version.id}`));
   return c.json(present(await loadOwned(c)));
 });
@@ -282,12 +293,13 @@ api.post('/reviews/:id/revise', async (c) => {
 
   const requestText = normalizeRequestText(body.text);
   if (requestText === review.request_text) return c.json({ error: 'This is the same text as the current request.' }, 400);
-  const ai = await analyse(requestText, c.env);
+  const detected = detectLanguage(requestText);
+  const ai = await analyse(requestText, c.env, detected);
   if (!ai) return c.json({ error: 'Analysis failed. Your text is still here. Try again.' }, 502);
 
   const revised = compareRevision(review.request_text, review, checkReview(requestText, ai));
   review.points = revised.points;
-  return saveChanges(c, review, db.reviseStmts(c.env.DB, review.id, requestText, revised), 'Request revised');
+  return saveChanges(c, review, db.reviseStmts(c.env.DB, review.id, { requestText, ...detected }, revised), 'Request revised');
 });
 
 // Client Answer Link. The token is returned once; only its hash is stored.

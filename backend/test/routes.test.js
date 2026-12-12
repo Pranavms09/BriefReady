@@ -345,6 +345,36 @@ describe('change tracking and brief versions', () => {
   });
 });
 
+describe('Hindi, Marathi and Hinglish', () => {
+  const HINDI = 'हमें बेकरी के लिए वेबसाइट चाहिए। होम पेज और मेन्यू पेज। बजट ₹50,000 है।';
+  const reply = {
+    conflicts: [],
+    points: [{ category: 'constraint', field: 'Budget', value: '₹50,000', summary: 'Rs 50,000', label: 'Confirmed', quote: 'बजट ₹50,000 है' }],
+  };
+
+  it('detects the language, tells the AI, and lets the user choose the brief language', async () => {
+    generate.mockResolvedValue(JSON.stringify(reply));
+    const review = await (await call('POST', '/api/analyse', { text: HINDI })).json();
+    expect(generate.mock.calls[0][2]).toEqual({ language: 'hi', script: 'Devanagari' });
+    expect(review).toMatchObject({ language: 'hi', script: 'Devanagari', brief_lang: 'en' });
+    expect(field(review, 'Budget')).toMatchObject({ label: 'Confirmed', quote: 'बजट ₹50,000 है', summary: 'Rs 50,000' });
+    expect(review.brief).toContain('Budget: Rs 50,000');
+
+    const hindi = await (await call('PUT', `/api/reviews/${review.id}/brief-language`, { lang: 'hi' })).json();
+    expect(hindi).toMatchObject({ brief_lang: 'hi', brief_stale: false });
+    expect(hindi.brief).toContain('बजट: ₹50,000');
+    expect((await call('PUT', `/api/reviews/${review.id}/brief-language`, { lang: 'fr' })).status).toBe(400);
+  });
+
+  it('drops the English summary when the user edits a point', async () => {
+    generate.mockResolvedValue(JSON.stringify(reply));
+    const review = await (await call('POST', '/api/analyse', { text: HINDI })).json();
+    const after = await (await call('PATCH', `/api/reviews/${review.id}/points/${field(review, 'Budget').id}`, { value: '₹60,000' })).json();
+    expect(field(after, 'Budget')).toMatchObject({ value: '₹60,000', summary: null });
+    expect(after.brief).toContain('Budget: ₹60,000');
+  });
+});
+
 describe('undecided wording and conflicts', () => {
   const BAKERY = 'Just a simple one-page site with our menu. Can you also add a blog page? Budget is not fixed yet.';
   const reply = {

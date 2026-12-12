@@ -7,6 +7,9 @@ CREATE TABLE IF NOT EXISTS reviews (
     share_token_hash TEXT,
     share_expires_at TEXT,
     new_answers INTEGER NOT NULL DEFAULT 0,
+    language TEXT NOT NULL DEFAULT 'en',
+    script TEXT NOT NULL DEFAULT 'Latin',
+    brief_lang TEXT NOT NULL DEFAULT 'en',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -25,6 +28,7 @@ CREATE TABLE IF NOT EXISTS points (
     conflict_id INTEGER,
     change TEXT CHECK (change IN ('new','changed','unchanged','removed')),
     old_quote TEXT,
+    summary TEXT,
     PRIMARY KEY (review_id, id)
 );
 
