@@ -41,16 +41,18 @@ Freelancers and small teams get project requests like *"I need a modern website 
 - Every brief change is saved with its reason (last 20).
 - **View** any version. **Restore** an older one.
 
-**Hindi, Marathi and Hinglish requests**
+**Hindi, Marathi and Hinglish requests, and brief language**
 - Paste the request as it came. No translating.
 - Language and script are found before analysis.
 - Quotes stay in the client's own script. Each point also gets a short English summary.
 - Vague words, undecided words and instruction checks cover all four languages.
 - Things the client does not want ("Blog nahi chahiye") stay in the brief but never in the checklist.
-
-**Brief language**
 - Choose the brief language: English, Hindi or Marathi.
 - Headings are translated. The client's words are kept.
+
+**Text with no project details**
+- If nothing in the text is a project detail, no review is made.
+- You see: "No project details found in this text."
 
 ## How it works
 
@@ -127,6 +129,40 @@ flowchart LR
     UL --> RB
 ```
 
+### Client answer link
+```mermaid
+flowchart LR
+    M[You make a link] --> S[Send it to the client]
+    S --> O[Client opens it<br/>no account]
+    O --> Q[Sees open questions only]
+    Q --> A[Types an answer]
+    A --> CK{Same checks<br/>as your answers}
+    CK -- clear --> C1[Point Confirmed<br/>from client reply]
+    CK -- undecided or instruction --> U1[Point stays Unclear]
+    C1 --> B[Brief rebuilt<br/>New answers badge]
+    U1 --> B
+    M -. "7 days or turned off" .-> X[Link stops working]
+```
+
+### Revised request compare
+```mermaid
+flowchart LR
+    R[Paste revised request] --> AI[Fresh analysis]
+    AI --> CMP{Compare each point<br/>with the current brief}
+    CMP -- same words --> UN[Unchanged]
+    CMP -- not mentioned --> UN
+    CMP -- only in new text --> NW[New]
+    CMP -- different value --> CH[Changed<br/>Before and Now shown]
+    CMP -- field re-listed without it --> RM[Removed by client<br/>not in the brief]
+    CH --> CF{Old point<br/>Confirmed?}
+    CF -- yes --> CO[Both Unclear<br/>in a conflict]
+    CF -- no --> BR[Brief rebuilt<br/>version saved]
+    UN --> BR
+    NW --> BR
+    RM --> BR
+    CO --> BR
+```
+
 ## Tech stack
 | Layer | Choice |
 |---|---|
@@ -148,7 +184,7 @@ flowchart LR
 Existing databases: run each file in `backend/migrations/` not yet applied, in order (`0001` to `0004`), with `npx wrangler d1 execute briefready --local --file=backend/migrations/<file>.sql` (`--remote` for production).
 
 ## Tests
-`npm test` runs 99 tests: quote checks, undecided and instruction wording (English, Hindi, Marathi, Hinglish), client answer link, change tracking and brief versions, checklist negations, conflict locking and resolving, question linking, retry rules, safe logging, auth, ownership, rate limit, body size and delete cascade.
+`npm test` runs 100 tests: quote checks, undecided and instruction wording (English, Hindi, Marathi, Hinglish), client answer link, change tracking and brief versions, checklist negations, conflict locking and resolving, question linking, retry rules, safe logging, auth, ownership, rate limit, body size and delete cascade.
 
 ## Deploy (Cloudflare free plan)
 1. `npx wrangler login`
@@ -176,6 +212,22 @@ Existing databases: run each file in `backend/migrations/` not yet applied, in o
 - Quotes must match exactly; small AI copy slips (a dropped "£") become Needs review rather than being guessed.
 - Undecided and instruction wording is caught for listed phrases, one sentence at a time.
 - If Gemini is overloaded for longer than one retry, analysis fails and the text stays on screen to try again.
+- After a revised request, the Goal takes the new wording, even when it drops old detail. Only a new goal whose words were all in the old one keeps the old goal.
+- The phrase lists for Hindi, Marathi and Hinglish are not complete. Vague, undecided, negation and instruction wording outside the lists is missed.
+- A very short or meaningless request is still sent to the AI. If it has no project details, no review is made. If it has one small detail, you get a thin review.
+
+## Roadmap
+- PDF and Word export of the brief.
+- Project templates (website, app, logo) with their own standard fields.
+- Read-only share link for the final brief.
+- Team accounts, with shared reviews.
+
+## Try it as a judge
+1. Open the live demo and sign in with Google or email.
+2. Click **New analysis**, paste a messy request (for example: *"Sweet shop ke liye simple website chahiye, jaldi. Home aur menu page. Budget abhi fix nahi hai."*) and press **Analyse**.
+3. Open **Points** and click a point: its quote lights up in the original request. Check the labels and the English summaries.
+4. In **Questions**, press **Make client link**, open it in a private window, and answer one question as the client. Back on the review, see the New answers badge and the rebuilt brief.
+5. Open **Client sent a revised request?**, paste a short update (for example: *"Ek gallery page bhi add karo. Deadline 15 March."*) and press **Compare**. See New and Changed points, then open **Show history** in the Brief tab.
 
 ## Project docs
 Specs: [docs/README.md](docs/README.md) · Architecture: [architecture.md](architecture.md) · Progress: [progress.md](progress.md)

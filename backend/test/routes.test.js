@@ -131,6 +131,16 @@ describe('POST /api/analyse', () => {
     expect(field(review, 'Features').label).toBe('Confirmed');
   });
 
+  it('makes no review when the text has no project details', async () => {
+    const points = [{ category: 'goal', field: 'Goal', value: 'To be confirmed', label: 'Missing', quote: null }];
+    generate.mockResolvedValue(JSON.stringify({ points, conflicts: [] }));
+    const res = await call('POST', '/api/analyse', { text: 'asdf qwer zxcv asdf qwer zxcv' }, 'user-empty');
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toContain('No project details found');
+    const list = await (await call('GET', '/api/reviews', undefined, 'user-empty')).json();
+    expect(list.reviews).toEqual([]);
+  });
+
   it('retries once on bad AI JSON, then returns 502', async () => {
     generate.mockResolvedValue('not json');
     const res = await call('POST', '/api/analyse', { text: REQUEST });
@@ -473,6 +483,8 @@ describe('AI failures', () => {
 
   it('retries a temporary error once and logs only type and status', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const points = [{ category: 'deliverable', field: 'Pages/screens', value: 'Home', label: 'Confirmed', quote: 'needs a home page' }];
+    generate.mockResolvedValue(JSON.stringify({ points, conflicts: [] }));
     generate.mockRejectedValueOnce(new AiError('http', 503, 'UNAVAILABLE'));
     const res = await call('POST', '/api/analyse', { text: SECRET_TEXT });
     expect(res.status).toBe(201);
