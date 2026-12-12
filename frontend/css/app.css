@@ -287,3 +287,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
   .hero::before { background: linear-gradient(to top, var(--paper) 55%, rgba(250, 248, 243, .9) 80%, rgba(250, 248, 243, .5) 100%); }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Client Answer Link */
+.client-page { max-width: 760px; }
+.share { padding: var(--s3); display: grid; gap: 12px; margin-bottom: var(--s3); }
+.share-row { display: flex; gap: var(--s1); align-items: center; flex-wrap: wrap; }
+.share-row .input { flex: 1 1 280px; font: 13px var(--mono); }
+.b-new { color: #fff; background: var(--primary); }

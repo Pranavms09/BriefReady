@@ -2,15 +2,23 @@
 
 const ACTIVE = "created_at >= datetime('now', '-7 days')";
 
-export function newReviewId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
+// URL-safe random id: 16 bytes for a review, 32 for a client link token.
+export function newReviewId(size = 16) {
+  const bytes = crypto.getRandomValues(new Uint8Array(size));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// Only this hash of a client link token is stored, so a database leak does not expose live links.
+export async function hashToken(token) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 // Returns the full review, or null if it does not exist, is expired or belongs to someone else.
 export async function loadReview(db, id, uid) {
   const [review, points, questions, conflicts] = await db.batch([
-    db.prepare(`SELECT id, request_text, brief, brief_edited, created_at FROM reviews
+    db.prepare(`SELECT id, request_text, brief, brief_edited, created_at, new_answers,
+                CASE WHEN share_expires_at > datetime('now') THEN share_expires_at END AS share_expires_at FROM reviews
                 WHERE id = ? AND user_id = ? AND ${ACTIVE}`).bind(id, uid),
     db.prepare(`SELECT id, category, field, value, label, quote, source, conflict_id FROM points
                 WHERE review_id = ? ORDER BY id`).bind(id),
@@ -37,7 +45,8 @@ export async function listReviews(db, uid) {
        ${count('points', "t.label = 'Unclear'")} AS unclear,
        ${count('points', "t.label = 'Missing'")} AS missing,
        ${count('points', "t.label = 'Needs review'")} AS needs_review,
-       ${count('questions', 't.answer IS NULL')} AS open_questions
+       ${count('questions', 't.answer IS NULL')} AS open_questions,
+       r.new_answers
      FROM reviews r WHERE r.user_id = ? AND r.created_at >= datetime('now', '-7 days')
      ORDER BY r.created_at DESC LIMIT 100`,
   ).bind(uid).all();
@@ -88,6 +97,32 @@ export const answerQuestionStmt = (db, reviewId, questionId, answer) => db.prepa
 export const setBriefStmt = (db, reviewId, brief, edited) => db.prepare(
   'UPDATE reviews SET brief = ?, brief_edited = ? WHERE id = ?',
 ).bind(brief, edited ? 1 : 0, reviewId);
+
+// Client Answer Link: one live link per review. A new link replaces the old one.
+export const setShareStmt = (db, reviewId, tokenHash) => db.prepare(
+  "UPDATE reviews SET share_token_hash = ?, share_expires_at = datetime('now', '+7 days') WHERE id = ?",
+).bind(tokenHash, reviewId);
+
+export const clearShareStmt = (db, reviewId) => db.prepare(
+  'UPDATE reviews SET share_token_hash = NULL, share_expires_at = NULL WHERE id = ?',
+).bind(reviewId);
+
+// The owner's uid for a live link, or null if the link is unknown, turned off or expired.
+export async function findShared(db, tokenHash) {
+  const row = await db.prepare(
+    `SELECT id, user_id FROM reviews
+     WHERE share_token_hash = ? AND share_expires_at > datetime('now') AND ${ACTIVE}`,
+  ).bind(tokenHash).first();
+  return row ?? null;
+}
+
+export const addNewAnswerStmt = (db, reviewId) => db.prepare(
+  'UPDATE reviews SET new_answers = new_answers + 1 WHERE id = ?',
+).bind(reviewId);
+
+export const clearNewAnswersStmt = (db, reviewId) => db.prepare(
+  'UPDATE reviews SET new_answers = 0 WHERE id = ?',
+).bind(reviewId);
 
 export async function deleteReview(db, id, uid) {
   const { meta } = await db.prepare('DELETE FROM reviews WHERE id = ? AND user_id = ?').bind(id, uid).run();

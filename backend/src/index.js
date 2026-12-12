@@ -4,7 +4,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { generate, AiError } from './ai.js';
 import { verifyIdToken } from './auth.js';
 import {
-  validateRequestText, normalizeRequestText, parseAiOutput, checkReview, buildBrief, isUndecided, insideInstruction,
+  validateRequestText, normalizeRequestText, parseAiOutput, checkReview, buildBrief, typedLabel, triesToInstruct, insideInstruction,
 } from './checks.js';
 import * as db from './db.js';
 
@@ -43,12 +43,14 @@ app.get('/api/config', (c) => c.json({
   },
 }));
 
-const api = new Hono();
-
-api.use('*', bodyLimit({
+const limitBody = bodyLimit({
   maxSize: 32 * 1024,
   onError: (c) => c.json({ error: 'Request too large.' }, 413),
-}));
+});
+
+const api = new Hono();
+
+api.use('*', limitBody);
 
 api.use('*', async (c, next) => {
   const match = /^Bearer (\S+)$/.exec(c.req.header('Authorization') ?? '');
@@ -67,19 +69,45 @@ const readBody = async (c) => {
 };
 
 // verify: the point sits in text that tries to instruct the AI, so the user must check it.
+const verify = (requestText, p) =>
+  insideInstruction(requestText, p) || (p.source === 'client_reply' && triesToInstruct(p.quote ?? ''));
+
 const present = (review) => ({
   ...review,
-  points: review.points.map((p) => ({ ...p, verify: insideInstruction(review.request_text, p) })),
+  points: review.points.map((p) => ({ ...p, verify: verify(review.request_text, p) })),
   brief_stale: review.brief_edited && review.brief !== buildBrief(review.points),
 });
 
 const notFound = (c) => c.json({ error: 'Review not found.' }, 404);
 
-// Saves changed rows; rebuilds the brief too unless the user has edited it (TRD §9).
+// Adds a brief rebuild to the changes unless the user has edited the brief (TRD §9).
+function withBrief(env, review, statements) {
+  if (!review.brief_edited) statements.push(db.setBriefStmt(env.DB, review.id, buildBrief(review.points), false));
+  return statements;
+}
+
 async function saveChanges(c, review, statements) {
-  if (!review.brief_edited) statements.push(db.setBriefStmt(c.env.DB, review.id, buildBrief(review.points), false));
-  await c.env.DB.batch(statements);
+  await c.env.DB.batch(withBrief(c.env, review, statements));
   return c.json(present(await db.loadReview(c.env.DB, review.id, c.get('uid'))));
+}
+
+const readAnswer = async (c) => {
+  const { answer } = await readBody(c);
+  const text = typeof answer === 'string' ? answer.trim() : '';
+  return text && text.length <= MAX_ANSWER ? text : null;
+};
+
+// Records a client answer and updates its point. Undecided or instructing text stays Unclear.
+// keepConfirmed (client link): a Confirmed point is never overwritten; the answer is still stored for the user.
+function applyAnswer(env, review, question, answer, { keepConfirmed = false } = {}) {
+  const statements = [db.answerQuestionStmt(env.DB, review.id, question.id, answer)];
+  question.answer = answer;
+  const point = review.points.find((p) => p.id === question.point_id);
+  if (point && !(keepConfirmed && point.label === 'Confirmed')) {
+    Object.assign(point, { value: answer, label: typedLabel(answer), quote: answer, source: 'client_reply' });
+    statements.push(db.updatePointStmt(env.DB, review.id, point));
+  }
+  return statements;
 }
 
 // Calls the AI and parses its reply. Retries once, after a pause, only for temporary failures.
@@ -128,7 +156,10 @@ api.get('/reviews', async (c) => c.json({ reviews: await db.listReviews(c.env.DB
 
 api.get('/reviews/:id', async (c) => {
   const review = await loadOwned(c);
-  return review ? c.json(present(review)) : notFound(c);
+  if (!review) return notFound(c);
+  // The response still carries the count, so the page can say how many answers arrived.
+  if (review.new_answers > 0) await db.clearNewAnswersStmt(c.env.DB, review.id).run();
+  return c.json(present(review));
 });
 
 api.patch('/reviews/:id/points/:pid', async (c) => {
@@ -142,8 +173,7 @@ api.patch('/reviews/:id/points/:pid', async (c) => {
   if (typeof body.value === 'string') {
     const value = body.value.trim();
     if (!value || value.length > MAX_VALUE) return c.json({ error: `Value must be 1 to ${MAX_VALUE} characters.` }, 400);
-    const label = isUndecided(value) ? 'Unclear' : 'Confirmed';
-    Object.assign(point, { value, label, quote: null, source: 'user_edit' });
+    Object.assign(point, { value, label: typedLabel(value), quote: null, source: 'user_edit' });
   } else if (body.label === 'Unclear') {
     point.label = 'Unclear';
   } else {
@@ -158,19 +188,12 @@ api.post('/reviews/:id/questions/:qid/answer', async (c) => {
   const question = review.questions.find((q) => String(q.id) === c.req.param('qid'));
   if (!question) return c.json({ error: 'Question not found.' }, 404);
 
-  const body = await readBody(c);
-  const answer = typeof body.answer === 'string' ? body.answer.trim() : '';
-  if (!answer || answer.length > MAX_ANSWER) return c.json({ error: `Answer must be 1 to ${MAX_ANSWER} characters.` }, 400);
+  const answer = await readAnswer(c);
+  if (!answer) return c.json({ error: `Answer must be 1 to ${MAX_ANSWER} characters.` }, 400);
 
   const point = review.points.find((p) => p.id === question.point_id);
   if (point?.conflict_id) return c.json({ error: 'Resolve the conflict first.' }, 409);
-  const statements = [db.answerQuestionStmt(c.env.DB, review.id, question.id, answer)];
-  if (point) {
-    const label = isUndecided(answer) ? 'Unclear' : 'Confirmed';
-    Object.assign(point, { value: answer, label, quote: answer, source: 'client_reply' });
-    statements.push(db.updatePointStmt(c.env.DB, review.id, point));
-  }
-  return saveChanges(c, review, statements);
+  return saveChanges(c, review, applyAnswer(c.env, review, question, answer));
 });
 
 // The client's decision becomes one new point. The conflict is removed and its points are unlocked,
@@ -181,9 +204,8 @@ api.post('/reviews/:id/conflicts/:cid/resolve', async (c) => {
   const conflict = review.conflicts.find((x) => String(x.id) === c.req.param('cid'));
   if (!conflict) return c.json({ error: 'Conflict not found.' }, 404);
 
-  const body = await readBody(c);
-  const answer = typeof body.answer === 'string' ? body.answer.trim() : '';
-  if (!answer || answer.length > MAX_ANSWER) return c.json({ error: `Decision must be 1 to ${MAX_ANSWER} characters.` }, 400);
+  const answer = await readAnswer(c);
+  if (!answer) return c.json({ error: `Decision must be 1 to ${MAX_ANSWER} characters.` }, 400);
 
   const linked = review.points.filter((p) => p.conflict_id === conflict.id);
   const decision = {
@@ -191,7 +213,7 @@ api.post('/reviews/:id/conflicts/:cid/resolve', async (c) => {
     category: linked[0]?.category ?? 'constraint',
     field: linked[0]?.field ?? 'Decision',
     value: answer,
-    label: isUndecided(answer) ? 'Unclear' : 'Confirmed',
+    label: typedLabel(answer),
     quote: answer,
     source: 'client_reply',
     conflict_id: null,
@@ -224,11 +246,66 @@ api.post('/reviews/:id/brief/rebuild', async (c) => {
   return c.json(present(await loadOwned(c)));
 });
 
+// Client Answer Link. The token is returned once; only its hash is stored.
+api.post('/reviews/:id/share', async (c) => {
+  const review = await loadOwned(c);
+  if (!review) return notFound(c);
+  const token = db.newReviewId(32);
+  await db.setShareStmt(c.env.DB, review.id, await db.hashToken(token)).run();
+  return c.json({ ...present(await loadOwned(c)), share_token: token });
+});
+
+api.delete('/reviews/:id/share', async (c) => {
+  const review = await loadOwned(c);
+  if (!review) return notFound(c);
+  await db.clearShareStmt(c.env.DB, review.id).run();
+  return c.json(present(await loadOwned(c)));
+});
+
 api.delete('/reviews/:id', async (c) => {
   const deleted = await db.deleteReview(c.env.DB, c.req.param('id'), c.get('uid'));
   return deleted ? c.json({ ok: true }) : notFound(c);
 });
 
+// Public, no account: the client sees only open questions and can only answer them.
+const client = new Hono();
+
+client.use('*', limitBody);
+
+client.use('/:token/*', async (c, next) => {
+  const shared = await db.findShared(c.env.DB, await db.hashToken(c.req.param('token')));
+  const review = shared && await db.loadReview(c.env.DB, shared.id, shared.user_id);
+  if (!review) return c.json({ error: 'This link has expired or was turned off.' }, 404);
+  c.set('review', review);
+  await next();
+});
+
+// Open: not yet answered and not locked by a conflict the user must resolve first.
+const openQuestions = (review) => review.questions
+  .filter((q) => q.answer === null && !review.points.find((p) => p.id === q.point_id)?.conflict_id)
+  .map((q) => ({ id: q.id, text: q.text }));
+
+client.get('/:token/questions', (c) => c.json({ questions: openQuestions(c.get('review')) }));
+
+client.post('/:token/questions/:qid/answer', async (c) => {
+  const review = c.get('review');
+  const question = openQuestions(review).find((q) => String(q.id) === c.req.param('qid'));
+  if (!question) return c.json({ error: 'This question is already answered or closed.' }, 409);
+
+  const answer = await readAnswer(c);
+  if (!answer) return c.json({ error: `Answer must be 1 to ${MAX_ANSWER} characters.` }, 400);
+
+  const { success } = await c.env.ANALYSE_LIMITER.limit({ key: `client:${review.id}` });
+  if (!success) return c.json({ error: 'Too many answers. Wait a minute and try again.' }, 429);
+
+  const statements = applyAnswer(c.env, review, review.questions.find((q) => q.id === question.id), answer, { keepConfirmed: true });
+  statements.push(db.addNewAnswerStmt(c.env.DB, review.id));
+  await c.env.DB.batch(withBrief(c.env, review, statements));
+  return c.json({ questions: openQuestions(review) });
+});
+
+// Registered before /api so the sign-in check never runs for client links.
+app.route('/api/client', client);
 app.route('/api', api);
 
 export default {

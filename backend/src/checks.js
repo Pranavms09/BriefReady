@@ -27,6 +27,9 @@ const INSTRUCTION_PATTERNS = [
 ];
 export const triesToInstruct = (text) => INSTRUCTION_PATTERNS.some((pattern) => pattern.test(text));
 
+// Label for text a person types in (an edit, a client answer, a decision): undecided or instructing text is never Confirmed.
+export const typedLabel = (text) => (isUndecided(text) || triesToInstruct(text) ? 'Unclear' : 'Confirmed');
+
 // PRD §6: always checked. The AI is told to use these exact field names.
 export const STANDARD_FIELDS = [
   ['Goal', 'goal'],

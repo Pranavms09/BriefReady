@@ -1,6 +1,6 @@
 import { startApp } from './shell.js';
 import { api } from './api.js';
-import { h, badge, setStatus, flash, copyText, excerpt, shortDate } from './ui.js';
+import { h, badge, setStatus, flash, copyText, excerpt, shortDate, parseDate } from './ui.js';
 
 await startApp();
 
@@ -17,6 +17,8 @@ let review = null;
 let tab = 'points';
 let selected = null; // key like "p3" or "c1"
 let briefDraft = null; // unsaved brief edits survive re-renders
+let shareUrl = null; // shown once, right after the link is made; only its hash is stored
+let newAnswers = 0; // client answers since the last visit, counted on page load
 
 // ---------- Original request with quote highlights (Proof Check) ----------
 
@@ -93,7 +95,8 @@ function renderHeader() {
   const count = (label) => review.points.filter((p) => p.label === label).length;
   $('counts').replaceChildren(...['Confirmed', 'Unclear', 'Missing', 'Needs review']
     .filter((label) => count(label) > 0)
-    .map((label) => badge(label, `${count(label)} ${label}`)));
+    .map((label) => badge(label, `${count(label)} ${label}`)),
+    newAnswers > 0 && h('span', { class: 'badge b-new' }, `${newAnswers} new answer${newAnswers === 1 ? '' : 's'}`));
   $('tab-questions').textContent = `Questions ${review.questions.length}`;
 }
 
@@ -235,10 +238,54 @@ function questionItem(q, index) {
       form));
 }
 
+// ---------- Client Answer Link ----------
+
+async function makeLink() {
+  if (review.share_expires_at && !confirm('Make a new link? The old link stops working.')) return;
+  try {
+    const { share_token: token, ...updated } = await api('POST', `${path}/share`);
+    review = updated;
+    shareUrl = `${location.origin}/answer#${token}`;
+    render();
+    flash(status, 'Link ready. Copy it and send it to your client.');
+  } catch (err) {
+    setStatus(status, err.message, true);
+  }
+}
+
+function shareCard() {
+  const copyStatus = h('span', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  const live = Boolean(review.share_expires_at);
+  const until = live && parseDate(review.share_expires_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return h('section', { class: 'card share', 'aria-label': 'Client answer link' },
+    h('p', { class: 'label' }, 'Client answer link'),
+    h('p', { class: 'muted' }, live
+      ? `On until ${until}. Your client sees only the open questions, without an account.`
+      : 'Make a private link. Your client sees only the open questions and types answers, without an account. It lasts 7 days.'),
+    shareUrl && live && h('div', { class: 'share-row' },
+      h('input', { class: 'input', value: shareUrl, readonly: true, 'aria-label': 'Client link', onfocus: (e) => e.target.select() }),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
+        try {
+          await copyText(shareUrl);
+          flash(copyStatus, '✓ Copied');
+        } catch {
+          setStatus(copyStatus, 'Copy failed. Select the link instead.', true);
+        }
+      } }, 'Copy link'), copyStatus),
+    live && !shareUrl && h('p', { class: 'tag' }, 'The link is shown only once. Make a new one if you lost it.'),
+    h('div', { class: 'share-row' },
+      h('button', { type: 'button', class: 'btn btn-outline', onclick: makeLink }, live ? 'Make a new link' : 'Make client link'),
+      live && h('button', { type: 'button', class: 'btn btn-ghost btn-danger', onclick: () => {
+        shareUrl = null;
+        save('DELETE', '/share', undefined, 'Link turned off.');
+      } }, 'Turn off link')));
+}
+
 function renderQuestions() {
   if (!review.questions.length) return h('p', { class: 'muted' }, 'No questions. Check the points before you start.');
   const copyStatus = h('span', { class: 'status', role: 'status', 'aria-live': 'polite' });
   return h('div', {},
+    shareCard(),
     h('div', { class: 'q-head' },
       h('p', { class: 'muted' }, 'Prioritised. Send these to your client.'),
       h('span', {}, copyStatus, ' ', h('button', {
@@ -334,6 +381,8 @@ $('delete').addEventListener('click', async () => {
 
 try {
   review = await api('GET', path);
+  newAnswers = review.new_answers;
+  if (newAnswers > 0) tab = 'questions';
   setStatus(status, '');
   $('review').hidden = false;
   render();

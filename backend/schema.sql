@@ -4,6 +4,9 @@ CREATE TABLE IF NOT EXISTS reviews (
     request_text TEXT NOT NULL,
     brief TEXT NOT NULL DEFAULT '',
     brief_edited INTEGER NOT NULL DEFAULT 0,
+    share_token_hash TEXT,
+    share_expires_at TEXT,
+    new_answers INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -44,3 +47,4 @@ CREATE TABLE IF NOT EXISTS conflicts (
 
 CREATE INDEX IF NOT EXISTS idx_reviews_user ON reviews(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_reviews_created ON reviews(created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_share ON reviews(share_token_hash);
