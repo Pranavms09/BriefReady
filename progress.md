@@ -11,7 +11,10 @@ Ship the three improvements: Client Answer Link, Change Tracking, Hindi/Marathi/
   - Change Tracking: revise route, New/Changed/Unchanged/Removed, conflicts for changed Confirmed facts, brief versions with restore.
   - Hindi, Marathi, Hinglish: language and script detection, English summaries, NFC quote check, word lists, instruction checks, brief language.
 
+- 2026-12-12, on branch `landing-redesign`, not deployed: landing page redesign (split hero with review preview, margin-rail problem, bento steps, worked example, light final CTA). Same tokens and copy; `img/hero.jpg` removed.
+
 ## Verified test results (2026-12-12)
+- Landing redesign: headless Chrome screenshots at 1440 and 390 wide match the OpenPencil design.
 - `npm test`: 95 passed (74 before).
 - Local Worker: migrations 0002–0004 applied to local D1; client link page loads, a Hindi answer saves, point Confirmed, brief rebuilt, `new_answers` 1, no console errors.
 
