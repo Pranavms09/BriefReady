@@ -17,7 +17,6 @@
         <a href="/new" aria-current="page">New analysis</a>
       </nav>
       <div class="topbar-actions">
-        <a class="btn btn-primary" href="/new">New analysis</a>
         <button type="button" class="avatar" id="avatar" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">
           <span id="initials" aria-hidden="true">·</span><span class="sr-only">Account menu</span>
         </button>
@@ -31,9 +30,8 @@
   <main class="page page-narrow">
     <div class="compose">
       <div class="page-head">
-        <p class="label">New analysis</p>
         <h1 class="h1">Paste the client's request</h1>
-        <p class="lead">One message from chat or email, as it arrived: English, Hindi, Marathi or Hinglish. We'll show what is confirmed, unclear and missing.</p>
+        <p class="lead">One message from chat or email, as it arrived. We show what is confirmed, unclear and missing.</p>
       </div>
       <form id="form" novalidate>
         <div class="field">
@@ -50,11 +48,13 @@
       <p class="notice"><span aria-hidden="true">!</span><span>Do not paste passwords or private data. Text is sent to Google Gemini for analysis.</span></p>
     </div>
     <aside class="rail" aria-label="What we check">
-      <p class="label">We always check</p>
+      <p class="rail-title">We always check</p>
       <ul>
-        <li>goal</li><li>pages</li><li>features</li><li>content</li>
-        <li>design</li><li>deadline</li><li>budget</li><li>done-when</li>
+        <li>Goal</li><li>Pages</li><li>Features</li><li>Content</li>
+        <li>Design</li><li>Deadline</li><li>Budget</li><li>Done when</li>
       </ul>
+      <p class="rail-title">Languages</p>
+      <p class="muted">English, Hindi, Marathi and Hinglish. Quotes stay in the client's script.</p>
     </aside>
   </main>
 </body>

@@ -13,7 +13,10 @@ Ship the three improvements: Client Answer Link, Change Tracking, Hindi/Marathi/
 
 - 2026-12-12, on branch `landing-redesign`, not deployed: landing page redesign (split hero with review preview, margin-rail problem, bento steps, worked example, light final CTA). Same tokens and copy; `img/hero.jpg` removed.
 
+- 2026-12-12, on branch `internal-redesign`, not deployed: dashboard summary counts and filters, label bars, review readiness strip, point-to-question note, new-analysis rail. `GET /api/reviews` now returns `conflicts`.
+
 ## Verified test results (2026-12-12)
+- Internal redesign: `npm test` 95 passed; headless Chrome render of dashboard (1440, 390, empty), review Points tab and new analysis, with stubbed auth and API.
 - Landing redesign: headless Chrome screenshots at 1440 and 390 wide match the OpenPencil design.
 - `npm test`: 95 passed (74 before).
 - Local Worker: migrations 0002–0004 applied to local D1; client link page loads, a Hindi answer saves, point Confirmed, brief rebuilt, `new_answers` 1, no console errors.

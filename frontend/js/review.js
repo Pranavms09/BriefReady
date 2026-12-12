@@ -1,6 +1,6 @@
 import { startApp } from './shell.js';
 import { api } from './api.js';
-import { h, badge, setStatus, flash, copyText, excerpt, shortDate, parseDate } from './ui.js';
+import { h, badge, countBadge, clarityBar, setStatus, flash, copyText, excerpt, shortDate, parseDate, daysLeft } from './ui.js';
 
 await startApp();
 
@@ -94,11 +94,18 @@ function renderHeader() {
   $('title').textContent = excerpt(review.request_text);
   $('title').lang = $('original').lang = review.language === 'mr' ? 'mr' : review.language === 'en' ? 'en' : 'hi';
   const count = (label) => current().filter((p) => p.label === label).length;
-  $('counts').replaceChildren(...['Confirmed', 'Unclear', 'Missing', 'Needs review']
-    .filter((label) => count(label) > 0)
-    .map((label) => badge(label, `${count(label)} ${label}`)),
-    review.language !== 'en' && h('span', { class: 'tag' }, `${LANGUAGES[review.language]} · ${review.script} script`),
-    newAnswers > 0 && h('span', { class: 'badge b-new' }, `${newAnswers} new answer${newAnswers === 1 ? '' : 's'}`));
+  const days = daysLeft(review.created_at);
+  $('meta').replaceChildren(`Created ${shortDate(review.created_at)}. Deletes in ${days} day${days === 1 ? '' : 's'}.`,
+    review.language !== 'en' ? ` ${LANGUAGES[review.language]}, ${review.script} script.` : '');
+  const labels = ['Confirmed', 'Unclear', 'Missing', 'Needs review'];
+  $('ready-count').textContent = count('Confirmed');
+  $('ready-of').textContent = `of ${current().length} point${current().length === 1 ? '' : 's'} confirmed`;
+  $('ready-bar').replaceChildren(clarityBar(Object.fromEntries(labels.map((label) => [label, count(label)]))));
+  $('counts').replaceChildren(...labels.filter((label) => count(label) > 0).map((label) => countBadge(label, count(label))));
+  const open = review.questions.filter((q) => !q.answer).length;
+  $('ready-side').replaceChildren(...[
+    newAnswers > 0 && h('span', { class: 'badge b-new' }, `${newAnswers} new answer${newAnswers === 1 ? '' : 's'}`),
+    h('span', { class: 'tag' }, `${open} question${open === 1 ? '' : 's'} open`)].filter(Boolean));
   $('tab-questions').textContent = `Questions ${review.questions.length}`;
 }
 
@@ -159,6 +166,12 @@ function changeNote(p) {
   return null;
 }
 
+// Questions are numbered by their order in the Questions tab.
+function questionNote(p) {
+  const index = review.questions.findIndex((q) => q.point_id === p.id && !q.answer);
+  return index < 0 ? '' : `Question ${index + 1} is open`;
+}
+
 function pointCard(p) {
   const key = `p${p.id}`;
   const canSelect = p.change !== 'removed' && p.source === 'request' && p.quote && (p.label === 'Confirmed' || p.label === 'Unclear');
@@ -173,7 +186,7 @@ function pointCard(p) {
   p.summary && p.summary !== p.value && h('p', { class: 'summary', lang: 'en' }, h('span', { class: 'tag' }, 'English '), p.summary),
   ...sourceNote(p),
   h('div', { class: 'point-foot' },
-    h('span'),
+    h('span', { class: 'tag' }, questionNote(p)),
     h('span', {},
       p.label === 'Confirmed' && p.source !== 'request' && h('button', {
         type: 'button', class: 'btn btn-ghost',

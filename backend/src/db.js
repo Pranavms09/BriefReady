@@ -47,6 +47,7 @@ export async function listReviews(db, uid) {
        ${label('Missing')} AS missing,
        ${label('Needs review')} AS needs_review,
        ${count('questions', 't.answer IS NULL')} AS open_questions,
+       ${count('conflicts', '1')} AS conflicts,
        r.new_answers
      FROM reviews r WHERE r.user_id = ? AND r.created_at >= datetime('now', '-7 days')
      ORDER BY r.created_at DESC LIMIT 100`,

@@ -164,7 +164,7 @@ describe('ownership', () => {
     await analyse('user-other');
     const { reviews } = await (await call('GET', '/api/reviews', undefined, 'user-list')).json();
     expect(reviews.map((r) => r.id)).toEqual([id]);
-    expect(reviews[0]).toMatchObject({ confirmed: 1, unclear: 2, needs_review: 1, open_questions: 2 });
+    expect(reviews[0]).toMatchObject({ confirmed: 1, unclear: 2, needs_review: 1, open_questions: 2, conflicts: 1 });
   });
 });
 

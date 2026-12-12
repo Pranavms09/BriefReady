@@ -10,7 +10,7 @@ Designs: Stitch project `2365053310651749076` ("BriefReady"), design system "Bri
 |---|---|
 | Landing (6 sections) | Hero, Problem, How it works, Proof Check, Client questions, Final CTA + footer |
 | Sign in / Create account | Firebase Auth: Google or email and password |
-| Dashboard "Your reviews" | User's reviews, label counts, days until deletion |
+| Dashboard "Your reviews" | Summary (Ready to send, Open questions, New client answers, Deleting soon: 2 days or less), filters for the same views, and per review a label bar, open-label badges and days until deletion. Ready to send means no Unclear, Missing, Needs review or open conflict. |
 | New analysis | Input (below) |
 | Review: Points, Questions, Brief | Tabs (below); mobile Points variant |
 | Client answer (`/answer#token`) | No account. Open questions, one answer box and Send per question |
@@ -30,7 +30,7 @@ Original request      | [Points] [Questions] [Brief]
                       |
 [Delete review]       |
 ```
-On mobile, the original sits above the tabs. Under the request: "Client sent a revised request?" opens a box and Compare. The header shows the language (non-English) and a "New answers" badge.
+Above both columns, a "Brief readiness" strip: confirmed out of total points, label bar and counts, new answers, open questions. Each point card names its open question ("Question 2 is open"). On mobile, the original sits above the tabs. Under the request: "Client sent a revised request?" opens a box and Compare. The header shows the language (non-English) and a "New answers" badge.
 
 ## 3. Points tab
 Card: field name, value, change badge (New, Changed, Unchanged), label badge, English summary (non-English requests), quote, Edit button. Changed cards show Before and Now quotes side by side. "Removed by client" cards sit last, outside the brief.
@@ -53,6 +53,7 @@ Brief language select (English, Hindi, Marathi), editable text area, Brief histo
 ## 7. Style ("Dossier")
 - Paper `#FAF8F3`, surface `#FFFFFF`, hairline `#E6E1D6`, ink `#14161A`, muted `#5B5750`
 - Primary `#1D4ED8` (actions, focus ring); highlighter `#FDE68A` only for quoted words
+- Label bars (decorative; numbers always shown as text): `#22A05A`, `#E7B416`, `#DC4C4C`, `#9B5DE5`
 - Newsreader (headings), Hanken Grotesk (body, 16px minimum), JetBrains Mono (labels, quotes, counters)
 - 8px radius, pill primary buttons, 8px spacing steps, hairlines instead of heavy shadows
 - Signature: narrow margin rail with mono notes; warm editorial photos on landing and sign-in only

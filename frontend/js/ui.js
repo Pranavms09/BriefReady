@@ -46,3 +46,16 @@ export function excerpt(text, max = 90) {
   const line = text.trim().split('\n')[0];
   return line.length > max ? `${line.slice(0, max).trimEnd()}…` : line;
 }
+
+// Label mix as a bar; text next to it carries the numbers, so the bar is decorative.
+export function clarityBar(counts) {
+  const parts = Object.keys(LABELS).filter((label) => counts[label] > 0)
+    .map((label) => {
+      const part = h('span', { class: LABELS[label].cls });
+      part.style.flexGrow = counts[label]; // CSSOM, not a style attribute: the CSP blocks inline styles
+      return part;
+    });
+  return h('span', { class: 'clarity', 'aria-hidden': 'true' }, parts);
+}
+
+export const countBadge = (label, n) => badge(label, [String(n), h('span', { class: 'sr-only' }, ` ${label}`)]);

@@ -35,10 +35,21 @@
         <div>
           <p class="label" id="crumb"><a href="/reviews">Reviews</a></p>
           <h1 class="h2" id="title"></h1>
-          <div class="counts" id="counts"></div>
+          <p class="tag" id="meta"></p>
         </div>
         <button type="button" class="btn btn-ghost btn-danger" id="delete">Delete review</button>
       </div>
+      <section class="card readiness" aria-label="Brief readiness">
+        <div>
+          <p class="kpi-name">Brief readiness</p>
+          <p class="kpi-value"><span id="ready-count"></span> <span class="muted" id="ready-of"></span></p>
+        </div>
+        <div class="readiness-bar">
+          <span id="ready-bar"></span>
+          <div class="counts" id="counts"></div>
+        </div>
+        <div class="readiness-side" id="ready-side"></div>
+      </section>
       <div class="review-grid">
         <section class="card original" aria-labelledby="original-label">
           <p class="label" id="original-label">Client request · read only</p>
