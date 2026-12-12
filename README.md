@@ -22,6 +22,36 @@ Freelancers and small teams get project requests like *"I need a modern website 
 | **Answer and Update** | Paste the client's reply under a question. The point becomes Confirmed (source: client reply) and the brief rebuilds itself. |
 | **Conflict Finder** | Finds statements that cannot both be true ("one-page site" vs "add a blog page"). Both facts stay Unclear and locked until you record the client's decision. |
 
+### More features
+**Client answer link**
+- Make a private link for one review and send it to the client.
+- The client needs no account. They see only the open questions.
+- Answers get the same checks as yours. They cannot overwrite a Confirmed fact. Instructions to the AI stay Unclear.
+- The link stops working after 7 days, or when you turn it off.
+- A "New answers" badge shows on the review. The brief rebuilds itself.
+
+**Revised request compare**
+- Paste the client's revised request into an existing review.
+- Each point is marked **New**, **Changed**, **Unchanged** or **Removed by client**.
+- Changed points show the old and new words side by side.
+- A point the client did not mention stays Unchanged.
+- If the new text changes a Confirmed fact, it goes back to Unclear in a conflict.
+
+**Brief history**
+- Every brief change is saved with its reason (last 20).
+- **View** any version. **Restore** an older one.
+
+**Hindi, Marathi and Hinglish requests**
+- Paste the request as it came. No translating.
+- Language and script are found before analysis.
+- Quotes stay in the client's own script. Each point also gets a short English summary.
+- Vague words, undecided words and instruction checks cover all four languages.
+- Things the client does not want ("Blog nahi chahiye") stay in the brief but never in the checklist.
+
+**Brief language**
+- Choose the brief language: English, Hindi or Marathi.
+- Headings are translated. The client's words are kept.
+
 ## How it works
 
 ### Architecture
@@ -118,7 +148,7 @@ flowchart LR
 Existing databases: run each file in `backend/migrations/` not yet applied, in order (`0001` to `0004`), with `npx wrangler d1 execute briefready --local --file=backend/migrations/<file>.sql` (`--remote` for production).
 
 ## Tests
-`npm test` runs 95 tests: quote checks, undecided and instruction wording (English, Hindi, Marathi, Hinglish), client answer link, change tracking and brief versions, conflict locking and resolving, question linking, retry rules, safe logging, auth, ownership, rate limit, body size and delete cascade.
+`npm test` runs 99 tests: quote checks, undecided and instruction wording (English, Hindi, Marathi, Hinglish), client answer link, change tracking and brief versions, checklist negations, conflict locking and resolving, question linking, retry rules, safe logging, auth, ownership, rate limit, body size and delete cascade.
 
 ## Deploy (Cloudflare free plan)
 1. `npx wrangler login`
