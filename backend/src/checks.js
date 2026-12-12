@@ -257,12 +257,23 @@ export function checkReview(requestText, ai) {
 }
 
 const norm = (text) => (text ?? '').trim().toLowerCase();
+const words = (text) => new Set(norm(text).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
+// "Website" after "simple website for a sweet shop": every new word was already there, so nothing changed.
+const vaguer = (n, o) => [[n.value, o.value], [n.summary, o.summary]]
+  .some(([a, b]) => a && b && [...words(a)].every((w) => words(b).has(w)));
+// "Also add a gallery page": new pages or features joined to the old ones, not a new list.
+const ADDING = wordPattern([
+  'also', 'add', 'another', 'extra', 'plus', 'bhi', 'aur ek', 'ek aur',
+  'भी', 'जोड़', 'जोड़ें', 'जोड़ो', 'एक और', 'पण', 'सुद्धा', 'अजून',
+]);
 
 // Change Tracking: compares a fresh check of the revised request (checkReview output) with the current points.
 // Each point gets change New, Changed, Unchanged or Removed (by client). A Confirmed fact the client changed goes
 // back to Unclear, in a new conflict with the new text. Work the user already did is kept where the client's
 // words did not change. Answered questions stay, unlinked; open ones are replaced by the fresh questions.
-export function compareRevision(oldRequest, old, fresh) {
+// Silence is not removal: a field the revised text does not mention keeps its points, so a short update
+// message ("deadline 15 March kar do") changes only what it names.
+export function compareRevision(oldRequest, old, fresh, newRequest) {
   const live = old.points.filter((p) => p.change !== 'removed' && p.label !== 'Missing');
   const freshFacts = fresh.points.filter((p) => p.label !== 'Missing');
   const result = [];
@@ -273,6 +284,9 @@ export function compareRevision(oldRequest, old, fresh) {
   for (const field of new Set([...live, ...freshFacts].map((p) => norm(p.field)))) {
     const olds = live.filter((p) => norm(p.field) === field);
     const news = freshFacts.filter((p) => norm(p.field) === field);
+    const isList = [...olds, ...news].some((p) => p.category === 'deliverable' || p.category === 'feature');
+    // Old points the client did not mention stay when the field is silent, or when new items are additions.
+    const keepsOld = !news.length || (isList && news.some((n) => n.quote && newRequest.includes(n.quote) && ADDING.test(sentenceOf(newRequest, n.quote))));
     const pair = (n, o) => { olds.splice(olds.indexOf(o), 1); news.splice(news.indexOf(n), 1); };
 
     // Same value or same quote: Unchanged. The user's or client's wording wins over the request's.
@@ -292,9 +306,9 @@ export function compareRevision(oldRequest, old, fresh) {
     }
     // Left over in the same field, paired in order: Changed. Pages and features are lists: a new item is an
     // addition, not a replacement, so there only one old point against one new one (the whole list) is a change.
-    const isList = [...olds, ...news].some((p) => p.category === 'deliverable' || p.category === 'feature');
     while (olds.length && news.length && (!isList || (olds.length === 1 && news.length === 1))) {
       const [o, n] = [olds.shift(), news.shift()];
+      if (!isList && vaguer(n, o)) { keepOld(o, 'unchanged'); continue; }
       // An unverified AI quote (Needs review) is not the client's words: show the value instead.
       const oldQuote = o.quote && oldRequest.includes(o.quote) ? o.quote : o.value;
       const changed = { ...n, change: 'changed', old_quote: oldQuote, freshId: n.id };
@@ -307,8 +321,8 @@ export function compareRevision(oldRequest, old, fresh) {
       }
     }
     for (const n of news) fromFresh(n, { change: 'new' });
-    // A fact gone from the request was removed by the client. Answers and edits were never in it: they stay.
-    for (const o of olds) keepOld(o, o.source === 'request' ? 'removed' : null);
+    // A fact the client re-listed without was removed by the client. Answers and edits were never in it: they stay.
+    for (const o of olds) keepOld(o, o.source !== 'request' ? null : keepsOld ? 'unchanged' : 'removed');
   }
   for (const n of fresh.points.filter((p) => p.label === 'Missing')) {
     if (!result.some((p) => p.change !== 'removed' && sameField(p.field, n.field))) fromFresh(n, { change: null });

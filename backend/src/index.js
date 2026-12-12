@@ -298,7 +298,7 @@ api.post('/reviews/:id/revise', async (c) => {
   const ai = await analyse(requestText, c.env, detected);
   if (!ai) return c.json({ error: 'Analysis failed. Your text is still here. Try again.' }, 502);
 
-  const revised = compareRevision(review.request_text, review, checkReview(requestText, ai));
+  const revised = compareRevision(review.request_text, review, checkReview(requestText, ai), requestText);
   review.points = revised.points;
   return saveChanges(c, review, db.reviseStmts(c.env.DB, review.id, { requestText, ...detected }, revised), 'Request revised');
 });
