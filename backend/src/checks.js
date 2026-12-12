@@ -290,12 +290,15 @@ export function compareRevision(oldRequest, old, fresh) {
       keepOld(o, 'unchanged');
       pair(n, o);
     }
-    // Left over in the same field, paired in order: Changed.
-    while (olds.length && news.length) {
+    // Left over in the same field, paired in order: Changed. Pages and features are lists: a new item is an
+    // addition, not a replacement, so there only one old point against one new one (the whole list) is a change.
+    const isList = [...olds, ...news].some((p) => p.category === 'deliverable' || p.category === 'feature');
+    while (olds.length && news.length && (!isList || (olds.length === 1 && news.length === 1))) {
       const [o, n] = [olds.shift(), news.shift()];
       const changed = { ...n, change: 'changed', old_quote: o.quote ?? o.value, freshId: n.id };
       result.push(changed);
-      if (o.label === 'Confirmed') {
+      // A reworded goal is a change, not a contradiction.
+      if (o.label === 'Confirmed' && field !== 'goal') {
         const before = { ...o, label: 'Unclear', change: null, old_quote: null, freshId: null };
         result.push(before);
         contradictions.push([before, changed]);
@@ -353,9 +356,19 @@ const HEADINGS = {
 
 const valueIn = (lang) => (p) => (lang === 'en' && p.summary ? p.summary : p.value);
 
+// Something the client does not want ("No blog", "Blog nahi chahiye") stays in the brief but is not a task.
+const EXCLUSION_START = /^\s*(no|not|without|don't|do not|skip)\b/i;
+const EXCLUSION = wordPattern([
+  "don't need", 'do not need', "don't want", 'do not want', 'no need',
+  'nahi chahiye', 'nahin chahiye', 'nahi chaiye', 'nahi hona', 'zarurat nahi', 'zaroorat nahi', 'mat banao', 'mat dalo',
+  'नहीं चाहिए', 'नहीं होना', 'ज़रूरत नहीं', 'जरूरत नहीं', 'मत बनाओ', 'मत डालो',
+  'नको', 'नकोय', 'नाही पाहिजे', 'गरज नाही',
+]);
+const isExclusion = (p) => [p.value, p.summary].some((v) => v && EXCLUSION_START.test(v)) || EXCLUSION.test(p.quote ?? '');
+
 export function checklist(points, lang = 'en') {
   return points
-    .filter((p) => inBrief(p) && p.label === 'Confirmed' && (p.category === 'deliverable' || p.category === 'feature'))
+    .filter((p) => inBrief(p) && p.label === 'Confirmed' && (p.category === 'deliverable' || p.category === 'feature') && !isExclusion(p))
     .map(valueIn(lang));
 }
 

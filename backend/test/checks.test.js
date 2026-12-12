@@ -328,6 +328,19 @@ describe('buildBrief and checklist', () => {
     expect(brief).toContain('[ ] Home, Contact');
   });
 
+  it('keeps things the client does not want out of the checklist, but in the brief', () => {
+    const f = (value, quote, summary = null) => ({ category: 'feature', field: 'Features', value, quote, summary, label: 'Confirmed', source: 'request' });
+    const points = [
+      f('Blog nahi chahiye', 'Blog nahi chahiye', 'No blog'),
+      f('ब्लॉग नहीं चाहिए', 'ब्लॉग नहीं चाहिए'),
+      f('ब्लॉग नको', 'ब्लॉग नको'),
+      f('Login', "we don't need a login"),
+      f('Online ordering', 'online order', 'Online ordering'),
+    ];
+    expect(checklist(points)).toEqual(['Online ordering']);
+    expect(buildBrief(points)).toContain('Features: No blog;');
+  });
+
   it('lists only Confirmed deliverables and features in the checklist', () => {
     const points = [
       { category: 'deliverable', label: 'Confirmed', value: 'Home page' },
@@ -375,6 +388,20 @@ describe('compareRevision', () => {
     const r = compare();
     expect(find(r, 'Design preference')).toMatchObject([{ value: 'Minimal', source: 'user_edit', change: 'unchanged' }]);
     expect(r.questions).toMatchObject([{ id: 1, text: 'What does modern mean?', answer: 'Minimal', point_id: null }]);
+  });
+
+  it('treats new pages as additions, not replacements, and a reworded goal as no conflict', () => {
+    const OLD_H = 'Simple website chahiye. Ek one page ka site aur blog page.';
+    const NEW_H = '3 page ka website chahiye: Home, Menu aur Contact.';
+    const page = (value, quote) => fact('Pages/screens', 'deliverable', value, quote);
+    const old = checkReview(OLD_H, { conflicts: [], points: [fact('Goal', 'goal', 'simple website', 'Simple website'), page('One page site', 'one page ka site'), page('Blog page', 'blog page')] });
+    const fresh = checkReview(NEW_H, { conflicts: [], points: [fact('Goal', 'goal', '3 page website', '3 page ka website'), page('Home', 'Home'), page('Menu', 'Menu'), page('Contact', 'Contact')] });
+    const r = compareRevision(OLD_H, old, fresh);
+    expect(find(r, 'Pages/screens', 'changed')).toEqual([]);
+    expect(find(r, 'Pages/screens', 'new').map((p) => p.value)).toEqual(['Home', 'Menu', 'Contact']);
+    expect(find(r, 'Pages/screens', 'removed').map((p) => p.value)).toEqual(['One page site', 'Blog page']);
+    expect(find(r, 'Goal')).toMatchObject([{ value: '3 page website', change: 'changed', old_quote: 'Simple website', label: 'Confirmed', conflict_id: null }]);
+    expect(r.conflicts).toEqual([]);
   });
 
   it('leaves removed facts out of the brief and checklist', () => {
